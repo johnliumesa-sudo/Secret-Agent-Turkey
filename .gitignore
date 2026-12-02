@@ -1,0 +1,5 @@
+frames*/
+shots*/
+.venv/
+out/*.mp4
+__pycache__/
