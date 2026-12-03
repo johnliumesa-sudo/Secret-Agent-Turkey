@@ -3,3 +3,4 @@ shots*/
 .venv/
 out/*.mp4
 __pycache__/
+.models_cache/
