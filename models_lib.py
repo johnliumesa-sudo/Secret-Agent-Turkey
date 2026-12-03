@@ -932,10 +932,23 @@ def _film5(m):
             P("limb", (0.95, 0.12 * side, 1.25), (1.0, 0.36 * side, 1.31), 0.05, 0.034, c=IV)        # horns
             P("limb", (1.0, 0.36 * side, 1.31), (1.14, 0.41 * side, 1.48), 0.034, 0.009, c=IV)
             P("blob", (0.86, 0.17 * side, 1.25), (0.05, 0.08, 0.03), (side * 30, 0, 0))              # ears
-            for x, r in ((-0.55, 0.11), (0.45, 0.12)):
-                P("limb", (x, 0.20 * side, 0.95), (x + 0.04, 0.21 * side, 0.52), r * 1.15, r * 0.62)  # upper leg
-                P("limb", (x + 0.04, 0.21 * side, 0.52), (x + 0.07, 0.22 * side, 0.13), r * 0.55, r * 0.45)
-                P("blob", (x + 0.1, 0.22 * side, 0.06), (0.09, 0.07, 0.06), (0, 0, 0), c=m.BLACK)    # hoof
+            y0, y1 = 0.20 * side, 0.22 * side
+            # hind leg: muscled thigh, gaskin back to the hock, straight cannon, fetlock, cloven hoof
+            P("blob", (-0.52, 0.21 * side, 0.86), (0.20, 0.13, 0.24), (0, 0, 0))               # thigh muscle
+            P("limb", (-0.55, y0, 0.98), (-0.48, 0.21 * side, 0.66), 0.15, 0.10)
+            P("limb", (-0.48, 0.21 * side, 0.66), (-0.62, y1, 0.42), 0.09, 0.06)                 # gaskin
+            P("blob", (-0.62, y1, 0.42), (0.065, 0.055, 0.07), (0, 0, 0))                      # hock
+            P("limb", (-0.62, y1, 0.42), (-0.57, y1, 0.15), 0.052, 0.045)                       # cannon
+            # fore leg: forearm muscle, knee, cannon
+            P("blob", (0.47, 0.21 * side, 0.82), (0.16, 0.12, 0.22), (0, 0, 0))                # forearm muscle
+            P("limb", (0.45, y0, 0.98), (0.49, 0.21 * side, 0.50), 0.14, 0.07)
+            P("blob", (0.49, y1, 0.48), (0.07, 0.06, 0.075), (0, 0, 0))                        # knee
+            P("limb", (0.49, y1, 0.48), (0.51, y1, 0.15), 0.055, 0.046)                        # cannon
+            for x in (-0.57, 0.51):
+                P("blob", (x, y1, 0.15), (0.06, 0.055, 0.055), (0, 0, 0))                       # fetlock
+                P("blob", (x - 0.05, y1, 0.17), (0.02, 0.025, 0.025), (0, 0, 0), c=m.BLACK)     # dew claw
+                for dy in (-0.032, 0.032):
+                    P("blob", (x + 0.045, y1 + dy, 0.055), (0.07, 0.034, 0.055), (0, 0, 0), c=m.BLACK)   # cloven hoof
         P("limb", (-0.85, 0, 1.18), (-1.0, 0, 0.62), 0.035, 0.02)                   # tail
         P("blob", (-1.01, 0, 0.58), (0.04, 0.04, 0.07), (0, 0, 0), c=m.BLACK)
         P("blob", (0.45, -0.40, 1.42), (0.05, 0.08, 0.08), (0, 0, 0), c=m.FLAMENCO)  # rosette
@@ -1583,3 +1596,447 @@ def _film4_r2(m):
 
 UPGRADES["film5_shots"] = _film5_r2
 UPGRADES["film4_shots"] = _film4_r2
+
+
+# ================================================================ ROUND 3 ==
+# Species-first rebuilds of the characters that still read as tubes: Quackers, Mei, the weasels, the
+# rabbits and the film 3 penguins. Same bones, part names and pivots; eyes moved onto the face surface
+# where the old ones were buried; paint rewritten for clean markings.
+
+def _band3(a, b, v, soft=0.012):
+    return _ss(a - soft, a + soft, v) * (1 - _ss(b - soft, b + soft, v))
+
+
+def _ss(a, b, v):
+    t = min(max((v - a) / (b - a), 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _mixc(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(4))
+
+
+def _bone_w(name, y, split=(0.48, 0.72)):
+    ay = abs(y)
+    return {("UpperArm_" if ay < split[0] else "ForeArm_" if ay < split[1] else "Hand_") + name: 1.0}
+
+
+def _chain(kit, p, n, radius, colour, w, rings=None):
+    """A smooth tapering chain of blobs along p(u) (melts to one form); rings = [(u, colour, k)]."""
+    for i in range(n):
+        u = i / (n - 1)
+        r = radius(u)
+        kit.blob(p(u), (r, r, r), colour, w)
+    for u, col, k in rings or ():
+        q, q2 = Vector(p(u)), Vector(p(min(u + 0.02, 1.0)))
+        d = (q2 - q).normalized()
+        pitch = math.degrees(math.atan2(d.z, -d.x))
+        r = radius(u) * k
+        kit.blob(tuple(q), (0.045, r, r), col, w, rotation=(0, -pitch, 0))
+
+
+# ------------------------------------------------------------- the duck ---
+def _film4_r3(m):
+    _film4_r2(m)
+    DS = m.DUCK_SHOULDER
+    ORANGE, BLACK, WHITE = m.ORANGE, m.BLACK, m.TRIM_WHITE
+    GREY, CHESTNUT, GREEN, BLUE = m.DUCK_GREY, m.CHESTNUT, m.DUCK_GREEN, m.SPECULUM
+
+    def duck_sculpt(blob, limb):
+        blob((-0.02, 0, 0.78), (0.28, 0.27, 0.27))                 # belly
+        blob((0.0, 0, 0.60), (0.20, 0.20, 0.14))                   # low belly: short duck legs
+        blob((0.11, 0, 0.98), (0.21, 0.23, 0.21))                  # plump breast pushed forward
+        blob((-0.12, 0, 0.96), (0.21, 0.22, 0.17))                 # back
+        limb((-0.16, 0, 0.88), (-0.47, 0, 1.06), 0.18, 0.035)      # teardrop rising into the tail point
+        limb((0.05, 0, 1.12), (0.09, 0, 1.27), 0.105, 0.075)       # S-curved neck
+        limb((0.09, 0, 1.27), (0.06, 0, 1.37), 0.075, 0.085)
+        blob((0.05, 0, 1.475), (0.15, 0.13, 0.135))                # crown
+        blob((0.10, 0, 1.425), (0.12, 0.118, 0.095))               # cheeks and jowl
+        limb((0.12, 0, 1.49), (0.20, 0, 1.45), 0.085, 0.052)       # forehead sloping into the bill
+        blob((0.14, 0, 1.545), (0.06, 0.12, 0.025))                # brow ridge
+        for s in (1, -1):
+            limb((0, 0.17 * s, DS), (0, 0.40 * s, DS), 0.075, 0.06)          # wing arm (the wing is a prop)
+            limb((0, 0.40 * s, DS), (0, 0.60 * s, DS), 0.06, 0.045)
+            y = 0.10 * s
+            limb((0, y, 0.66), (0, y, 0.42), 0.07, 0.05)                      # feathered thigh
+            limb((0, y, 0.42), (0, y, 0.10), 0.034, 0.03)                     # shank
+            webbed_feet(blob, limb, y, s)
+
+    def duck_paint(x, y, z):
+        ay = abs(y)
+        arm = _ss(0.22, 0.26, ay) * _band3(DS - 0.12, DS + 0.12, z)
+        rgba = (0.54, 0.53, 0.50, 1)                                             # grey flanks
+        zb = 0.80 + 0.16 * min(ay / 0.25, 1.0) ** 2                              # rounded lower edge of the breast
+        rgba = _mixc(rgba, CHESTNUT, _ss(-0.04, 0.05, x) * _band3(zb, 1.28, z, 0.03) * (1 - arm))
+        rgba = _mixc(rgba, (0.74, 0.73, 0.69, 1), _ss(0.04, 0.12, x) * (1 - _ss(0.66, 0.74, z)) * _ss(0.42, 0.47, z))
+        rgba = _mixc(rgba, (0.42, 0.40, 0.36, 1), arm)
+        rgba = _mixc(rgba, WHITE, _band3(1.27, 1.31, z) * (1 - arm))         # white collar
+        rgba = _mixc(rgba, GREEN, _ss(1.30, 1.32, z))                         # green head
+        rgba = _mixc(rgba, BLACK, (1 - _ss(-0.30, -0.24, x)) * _band3(0.80, 1.12, z))   # black rump
+        rgba = _mixc(rgba, (0.93, 0.92, 0.89, 1), 1 - _ss(-0.43, -0.39, x))  # white tail tip
+        return _mixc(rgba, ORANGE, 1 - _ss(0.40, 0.43, z))
+
+    def duck_skip(kind, args, colour, w):
+        return kind == "limb" and tuple(colour) == tuple(BLACK) and "Hips" in w     # old drake curl
+
+    def duck_add(kit):
+        hips = {"Hips": 1.0}
+        kit.limb((-0.44, 0, 1.06), (-0.465, 0, 1.14), 0.022, 0.016, BLACK, hips)     # drake curl at the tail tip
+        kit.limb((-0.465, 0, 1.14), (-0.42, 0, 1.175), 0.016, 0.010, BLACK, hips)
+        WING, COVERT, DARK = (0.50, 0.48, 0.44, 1), (0.60, 0.58, 0.54, 1), (0.27, 0.25, 0.23, 1)
+        tilt = -24
+        tz = math.tan(math.radians(-tilt))
+        for s, n in ((1, "L"), (-1, "R")):
+            def at(y, f):                                   # point at chord fraction f behind the arm
+                chord = 0.28 - 0.13 * (y - 0.20) / 0.50
+                return (-0.02 - chord * f, y * s, DS + 0.01 - chord * f * tz), chord
+            for i in range(11):                             # the wing panel: broad, rounded, thick
+                y = 0.20 + 0.50 * i / 10
+                c, chord = at(y, 0.45)
+                kit.blob(c, (chord * 0.56, 0.055, 0.034), WING, _bone_w(n, y), rotation=(0, tilt, 0))
+            for i in range(9):                              # lighter coverts along the leading edge
+                y = 0.21 + 0.44 * i / 8
+                c, chord = at(y, 0.10)
+                kit.blob(c, (0.07, 0.05, 0.04), COVERT, _bone_w(n, y), rotation=(0, tilt, 0))
+            for i in range(10):                             # scalloped feather tips along the trailing edge
+                y = 0.21 + 0.48 * i / 9
+                c, chord = at(y, 0.92)
+                kit.blob((c[0], c[1], c[2] - 0.008), (0.065, 0.042, 0.026), DARK, _bone_w(n, y), rotation=(0, tilt, 0))
+            for i in range(5):                              # the blue speculum bar, edged in white
+                y = 0.37 + 0.026 * i
+                c, chord = at(y, 0.64)
+                kit.blob(c, (0.055, 0.03, 0.042), BLUE, _bone_w(n, y), rotation=(0, tilt, 0))
+                for f in (0.47, 0.81):
+                    c2, _ = at(y, f)
+                    kit.blob(c2, (0.016, 0.03, 0.043), WHITE, _bone_w(n, y), rotation=(0, tilt, 0))
+            hand = {"Hand_" + n: 1.0}
+            for k, (ang, ln) in enumerate(((5, 0.19), (-15, 0.22), (-35, 0.21), (-55, 0.18))):   # primaries fan like fingers
+                a = math.radians(ang)
+                root = (-0.04 - 0.02 * k, 0.64 * s, DS - 0.01 - 0.012 * k)
+                tip = (root[0] + ln * math.sin(a), root[1] + ln * math.cos(a) * s, root[2] - 0.03)
+                kit.limb(root, tip, 0.042, 0.024, DARK, hand)
+
+    m._duck_sculpt = duck_sculpt
+    m._duck_paint = duck_paint
+    m._duck_props = wrap_props(m._duck_props, duck_skip, duck_add)
+
+    # -- the pig guest: A-line dress, jowls, a proper snout disc, floppy ears --
+    def pig_sculpt(blob, limb):
+        blob((0, 0, 0.90), (0.29, 0.32, 0.27))                     # hips
+        blob((0.06, 0, 1.08), (0.28, 0.30, 0.23))                  # round belly
+        blob((0.05, 0, 1.24), (0.22, 0.29, 0.14))                  # bust
+        blob((0.0, 0, 1.32), (0.16, 0.30, 0.08))                   # shoulders
+        limb((0, 0, 0.95), (0, 0, 0.58), 0.30, 0.36)               # A-line skirt
+        blob((0, 0, 0.58), (0.36, 0.37, 0.04))                     # hem
+        limb((0, 0, 1.36), (0.02, 0, 1.46), 0.11, 0.10)
+        blob((0.04, 0, 1.58), (0.19, 0.19, 0.17))                  # head
+        blob((0.15, 0, 1.66), (0.05, 0.13, 0.025))                 # brow
+        limb((0.18, 0, 1.55), (0.29, 0, 1.55), 0.08, 0.085)        # snout
+        blob((0.30, 0, 1.55), (0.025, 0.085, 0.075))               # snout disc
+        for s in (1, -1):
+            blob((0.13, 0.10 * s, 1.50), (0.08, 0.08, 0.07))        # jowls
+            limb((0.0, 0.13 * s, 1.72), (0.10, 0.20 * s, 1.69), 0.06, 0.02)   # floppy ears
+        m._guest_limbs(blob, limb)
+
+    pink_nostril = (0.55, 0.25, 0.30, 1)
+
+    def pig_skip(kind, args, colour, w):
+        return tuple(colour) == pink_nostril
+
+    def pig_add(kit):
+        for s in (1, -1):
+            kit.blob((0.327, 0.03 * s, 1.555), (0.01, 0.014, 0.02), pink_nostril, {"Head": 1.0})
+
+    pig_props = wrap_props(m._pig_props, pig_skip, pig_add)
+    m._pig_sculpt, m._pig_props = pig_sculpt, pig_props
+    m.GUESTS = [(g[0], pig_sculpt, g[2], pig_props, g[4], g[5]) if g[0] == "Pig" else g for g in m.GUESTS]
+
+
+# ---------------------------------------------------- Mei, weasels, rabbits ---
+def _film6_r3(m):
+    _film6(m)
+    S = m.MEI_SHOULDER
+    RUST, CREAM, DARK, BLACK, INK = m.RUST, m.CREAM, m.PANDA_DARK, m.BLACK, m.INK
+    SNOW = (0.98, 0.97, 0.94, 1)
+    TAN = (0.90, 0.66, 0.38, 1)
+
+    def mei_paint(x, y, z):
+        ay = abs(y)
+        arm = _ss(0.19, 0.23, ay) * _band3(S - 0.13, S + 0.13, z)
+        rgba = RUST
+        dark = max(1 - _ss(0.58, 0.64, z),                                         # legs
+                   _ss(0.07, 0.15, x) * (1 - _ss(1.00, 1.07, z)) * (1 - arm),       # dark chest and belly into the legs
+                   arm * _ss(0.30, 0.38, ay))                                        # dark forearms and paws
+        rgba = _mixc(rgba, DARK, dark)
+        face = _ss(1.25, 1.28, z)
+        white = max(face * _ss(0.17, 0.20, x) * (1 - _ss(1.385, 1.40, z)),             # muzzle
+                    face * _ss(0.03, 0.08, x) * _ss(0.115, 0.145, ay) * _band3(1.27, 1.375, z),   # cheeks
+                    _ss(0.14, 0.17, x) * _band3(0.045, 0.115, ay) * _band3(1.475, 1.515, z),       # brow spots
+                    _ss(1.585, 1.60, z) * _ss(0.15, 0.17, ay))                       # white ear tips
+        rgba = _mixc(rgba, SNOW, white)
+        tear = _ss(0.12, 0.16, x) * _band3(1.30, 1.41, z) * (1 - _ss(0.012, 0.024, abs(ay - (0.098 + (1.40 - z) * 0.30))))
+        return _mixc(rgba, (0.42, 0.10, 0.03, 1), tear)                              # dark tear marks
+
+    def mei_skip(kind, args, colour, w):
+        return "Hips" in w and kind == "blob" and args[0][0] < -0.2           # the round-2 tail: rebuilt below
+
+    def mei_add(kit):
+        hips, chest = {"Hips": 1.0}, {"Chest": 1.0}
+        p = lambda u: (-0.22 - 0.42 * u, 0.0, 0.62 + 0.04 * u + 0.36 * u * u)
+        rad = lambda u: 0.11 * (1 - 0.35 * u) * (0.9 + 0.25 * math.sin(math.pi * min(u * 1.3, 1)))
+        n = 30
+        for i in range(n):                                                           # bushy tail in rust/tan rings
+            u = i / (n - 1)
+            band_i = int(u * 9.999)
+            col = DARK if band_i == 9 else (TAN if band_i % 2 else RUST)
+            r = rad(u)
+            kit.blob(p(u), (r * 0.9, r, r), col, hips)
+        for s in (1, -1):                                                            # backpack straps
+            pts = [(-0.22, 0.12 * s, 1.02), (-0.10, 0.12 * s, 1.14), (0.04, 0.12 * s, 1.15), (0.135, 0.12 * s, 1.04), (0.215, 0.12 * s, 0.90)]
+            for a, b in zip(pts, pts[1:]):
+                kit.limb(a, b, 0.016, 0.016, m.TEAL_DARK, chest)
+            kit.blob((0.14, 0.12 * s, 1.03), (0.02, 0.03, 0.025), m.STEEL, chest)     # buckle
+
+    m._mei_paint = mei_paint
+    m._mei_props = wrap_props(m._mei_props, mei_skip, mei_add)
+
+    # -- weasels: long sinuous S, wedge head, open fur face with a dark mask, bushy black-tipped tail --
+    NINJA, FUR = m.NINJA, m.WEASEL_FUR
+    SZ = m.SZ
+
+    def weasel_sculpt(blob, limb):
+        blob((-0.05, 0, 0.84), (0.15, 0.16, 0.13))                 # pelvis set back
+        limb((-0.05, 0, 0.86), (0.02, 0, 1.06), 0.14, 0.115)       # lean waist curving forward
+        limb((0.02, 0, 1.06), (0.07, 0, 1.25), 0.115, 0.135)       # chest
+        blob((0.07, 0, 1.20), (0.14, 0.16, 0.12))
+        blob((0.03, 0, 1.32), (0.10, 0.20, 0.07))                  # sloped shoulders
+        limb((0.05, 0, 1.32), (0.10, 0, 1.44), 0.075, 0.065)       # long neck leaning forward
+        blob((0.07, 0, 1.51), (0.12, 0.105, 0.10))                 # skull
+        limb((0.13, 0, 1.485), (0.33, 0, 1.455), 0.072, 0.02)      # long wedge snout
+        blob((0.16, 0, 1.445), (0.07, 0.05, 0.03))                 # jaw line
+        for s in (1, -1):
+            blob((0.02, 0.085 * s, 1.59), (0.026, 0.042, 0.036))     # small round ears
+            limb((0, 0.20 * s, SZ), (0, 0.46 * s, SZ), 0.058, 0.05)
+            limb((0, 0.46 * s, SZ), (0, 0.64 * s, SZ), 0.05, 0.042)
+            limb((0, 0.62 * s, SZ), (0, 0.66 * s, SZ), 0.056, 0.056)  # gathered sleeve cuff
+            blob((0, 0.715 * s, SZ), (0.048, 0.05, 0.042))           # paw
+            y = 0.09 * s
+            limb((0, y, 0.86), (0.04, y, 0.52), 0.08, 0.06)          # baggy trouser thigh
+            blob((0.04, y, 0.52), (0.065, 0.065, 0.07))              # gathered at the knee
+            limb((0.04, y, 0.52), (-0.01, y, 0.13), 0.05, 0.036)     # wrapped shin
+            blob((0.08, y, 0.05), (0.15, 0.065, 0.045))              # tabi foot
+            blob((0.20, y + 0.025 * s, 0.045), (0.04, 0.03, 0.03))   # split toe
+
+    def weasel_paint_f(sash):
+        def paint(x, y, z):
+            ay = abs(y)
+            rgba = NINJA
+            d = ay - (z - 1.16) * 0.55
+            front = _ss(0.05, 0.10, x) * _band3(1.14, 1.36, z)
+            rgba = _mixc(rgba, CREAM, front * (1 - _ss(-0.005, 0.008, d)))          # V-neck showing the pale chest
+            rgba = _mixc(rgba, (0.19, 0.19, 0.24, 1), front * _band3(0.004, 0.035, d))   # gi lapels
+            rgba = _mixc(rgba, FUR, _ss(0.10, 0.14, x) * _band3(1.40, 1.585, z))   # open face under the hood
+            rgba = _mixc(rgba, (0.20, 0.12, 0.06, 1), _ss(0.115, 0.15, x) * _band3(1.505, 1.56, z) * (1 - _ss(0.27, 0.30, x)))   # mask
+            rgba = _mixc(rgba, CREAM, _ss(0.14, 0.18, x) * _band3(1.385, 1.472, z))   # pale muzzle and throat
+            rgba = _mixc(rgba, FUR, _ss(0.67, 0.69, ay) * _ss(1.2, 1.24, z))       # paws
+            rgba = _mixc(rgba, (0.20, 0.20, 0.25, 1), _band3(0.61, 0.665, ay) * _ss(1.2, 1.24, z))   # cuffs
+            rgba = _mixc(rgba, sash, _band3(0.86, 0.93, z) * (1 - _ss(0.45, 0.5, ay)))
+            stripes = _ss(0.2, 0.8, 0.5 + 0.5 * math.sin(z * 95)) * _band3(0.15, 0.44, z) * (1 - _ss(0.3, 0.35, ay))
+            return _mixc(rgba, (0.26, 0.26, 0.31, 1), stripes * 0.85)               # shin wraps
+        return paint
+
+    old_wprops = m._weasel_props
+    EYE_COLS = {tuple(PAPER), tuple(INK), tuple(GLINT), tuple(m.INK), tuple(BLACK)}
+
+    def weasel_props_f(sash):
+        def skip(kind, args, colour, w):
+            c = tuple(colour)
+            if "Head" in w and kind == "blob" and (c in EYE_COLS or c == (0.9, 0.6, 0.6, 1)):
+                return True                                                          # buried eyes, nose, ear pinks
+            if "Hips" in w and kind == "limb" and c in (tuple(FUR), tuple(BLACK)):
+                return True                                                          # stick tail
+            if "Head" in w and kind == "limb" and c == tuple(sash) and abs(args[0][2] - 1.56) < 1e-6 and abs(args[1][2] - 1.56) < 1e-6:
+                return True                                                          # loose headband ring
+            return False
+
+        def add(kit):
+            head, hips = {"Head": 1.0}, {"Hips": 1.0}
+            eyes(kit, 0.165, 0.052, 1.535, 0.026, (0.12, 0.07, 0.03, 1), head)
+            kit.blob((0.335, 0, 1.458), (0.022, 0.026, 0.02), INK, head)             # nose at the tip
+            for s in (1, -1):
+                kit.blob((0.035, 0.085 * s, 1.592), (0.01, 0.024, 0.022), (0.85, 0.55, 0.55, 1), head)
+                kit.blob((0.14, 0.07 * s, 1.585), (0.03, 0.035, 0.012), FUR, head, rotation=(-15 * s, 0, 0))   # brows
+            m.ring(kit, (0.06, 0, 1.565), 0.11, 0.098, 0.013, sash, head, 18)       # snug headband
+            kit.blob((0.125, 0.04, 0.895), (0.035, 0.04, 0.035), sash, hips)        # sash knot
+            kit.limb((0.13, 0.05, 0.88), (0.16, 0.09, 0.74), 0.02, 0.012, sash, hips)
+            kit.limb((0.13, 0.03, 0.88), (0.155, 0.0, 0.76), 0.02, 0.012, sash, hips)
+            p = lambda u: (-0.16 - 0.60 * u, 0.05 * math.sin(2 * math.pi * u), 0.82 - 0.16 * u + 0.36 * u * u)
+            rad = lambda u: 0.045 + 0.035 * _ss(0.0, 0.8, u) - 0.03 * _ss(0.9, 1.0, u)
+            for i in range(16):                                                       # bushy tail, black tip
+                u = i / 15
+                r = rad(u)
+                kit.blob(p(u), (r, r, r), BLACK if u > 0.78 else FUR, hips)
+        return wrap_props(old_wprops(sash), skip, add)
+
+    m._weasel_sculpt = weasel_sculpt
+    m._weasel_paint = weasel_paint_f
+    m._weasel_props = weasel_props_f
+
+    # -- rabbits: shoulders lowered so the round head sits clear above them --
+    RS = 1.15
+    PINK = (0.95, 0.58, 0.64, 1)
+
+    def rabbit_sculpt(blob, limb):
+        blob((0, 0, 0.80), (0.22, 0.23, 0.22))                     # round seat
+        blob((0.06, 0, 0.94), (0.21, 0.23, 0.19))                  # round belly
+        blob((0.02, 0, 1.06), (0.16, 0.20, 0.12))                  # chest
+        blob((-0.01, 0, 1.13), (0.11, 0.19, 0.07))                 # shoulders
+        blob((0.02, 0, 0.66), (0.235, 0.245, 0.05))                # jacket hem flare
+        limb((0.02, 0, 1.15), (0.04, 0, 1.30), 0.085, 0.09)        # neck
+        blob((0.06, 0, 1.43), (0.155, 0.15, 0.15))                 # round head
+        blob((-0.03, 0, 1.45), (0.12, 0.125, 0.12))                # back of the skull
+        blob((0.19, 0, 1.385), (0.06, 0.075, 0.05))                # muzzle
+        blob((0.15, 0, 1.32), (0.045, 0.05, 0.03))                 # chin
+        for s in (1, -1):
+            blob((0.15, 0.07 * s, 1.37), (0.07, 0.065, 0.06))       # puffy cheeks
+            limb((-0.01, 0.06 * s, 1.55), (-0.04, 0.085 * s, 1.74), 0.045, 0.058)   # ears bending back at the tip
+            limb((-0.04, 0.085 * s, 1.74), (-0.10, 0.12 * s, 1.86), 0.058, 0.034)
+            limb((0, 0.16 * s, RS), (0, 0.46 * s, RS), 0.062, 0.056)
+            limb((0, 0.46 * s, RS), (0, 0.66 * s, RS), 0.056, 0.05)
+            limb((0, 0.63 * s, RS), (0, 0.67 * s, RS), 0.062, 0.062)  # sleeve cuff
+            blob((0, 0.725 * s, RS), (0.05, 0.052, 0.05))            # paw
+            y = 0.10 * s
+            limb((0, y, 0.84), (0, y, 0.50), 0.10, 0.075)           # strong hind thighs
+            limb((0, y, 0.50), (0, y, 0.13), 0.07, 0.055)
+            blob((0.11, y, 0.055), (0.21, 0.09, 0.055))             # big rabbit feet
+
+    def rabbit_paint_f(jacket, fur):
+        trim = tuple(c * 0.6 for c in jacket[:3]) + (1,)
+
+        def paint(x, y, z):
+            ay = abs(y)
+            arm = _ss(0.20, 0.24, ay) * _band3(RS - 0.11, RS + 0.11, z)
+            rgba = (0.16, 0.16, 0.21, 1)                                             # trousers
+            rgba = _mixc(rgba, jacket, _ss(0.60, 0.63, z))
+            rgba = _mixc(rgba, trim, _band3(0.61, 0.70, z) * (1 - arm))              # hem band
+            rgba = _mixc(rgba, m.GOLD, _band3(0.86, 0.895, z) * (1 - arm))           # sash
+            rgba = _mixc(rgba, trim, arm * _band3(0.62, 0.675, ay))                  # cuffs
+            rgba = _mixc(rgba, fur, arm * _ss(0.675, 0.69, ay))                      # paws
+            rgba = _mixc(rgba, fur, _ss(1.24, 1.27, z) * (1 - arm))                  # head and neck
+            return _mixc(rgba, fur, 1 - _ss(0.13, 0.15, z))                          # feet
+        return paint
+
+    def rabbit_props_f(jacket, fur):
+        trim = tuple(c * 0.6 for c in jacket[:3]) + (1,)
+
+        def props(kit):
+            head, chest, hips, jaw = {"Head": 1.0}, {"Chest": 1.0}, {"Hips": 1.0}, {"Jaw": 1.0}
+            eyes(kit, 0.19, 0.066, 1.47, 0.03, (0.30, 0.15, 0.05, 1), head)
+            kit.blob((0.255, 0, 1.405), (0.022, 0.032, 0.02), PINK, head)            # nose
+            kit.limb((0.25, 0, 1.385), (0.245, 0, 1.365), 0.005, 0.005, INK, head)   # split lip
+            for s in (1, -1):
+                kit.limb((0.245, 0, 1.365), (0.235, 0.028 * s, 1.355), 0.005, 0.004, INK, head)
+                for k in range(3):
+                    kit.blob((0.235, (0.035 + 0.02 * k) * s, 1.39 - 0.01 * k), (0.006, 0.006, 0.006), INK, head)
+                kit.limb((0.03, 0.062 * s, 1.57), (0.005, 0.087 * s, 1.74), 0.022, 0.030, PINK, head)   # inner ear
+                kit.limb((0.005, 0.087 * s, 1.74), (-0.06, 0.12 * s, 1.85), 0.030, 0.014, PINK, head)
+                kit.blob((0.165, 0.07 * s, 1.53), (0.03, 0.04, 0.012), fur, head, rotation=(-12 * s, 0, 0))   # brows
+            m.ring(kit, (0.03, 0, 1.19), 0.10, 0.10, 0.022, trim, chest, 18)       # mandarin collar
+            for z, xx in ((1.06, 0.222), (0.96, 0.27), (0.82, 0.225)):
+                kit.blob((xx, 0, z), (0.014, 0.035, 0.014), m.GOLD, chest if z > 0.95 else hips)   # frog buttons
+            kit.blob((-0.235, 0, 0.82), (0.075, 0.075, 0.07), SNOW, hips)            # cotton tail
+        return props
+
+    def make_rabbits(count):
+        looks = [((0.85, 0.10, 0.10, 1), (0.92, 0.90, 0.86, 1)), ((0.10, 0.45, 0.70, 1), (0.60, 0.45, 0.32, 1)),
+                 ((0.95, 0.65, 0.10, 1), (0.45, 0.42, 0.40, 1))]
+        built = [m.build_person("Rabbit", rabbit_sculpt, rabbit_paint_f(j, f), rabbit_props_f(j, f), jaw=(0.18, 0, 1.36), shoulder=RS)
+                 for j, f in looks[:min(count, 3)]]
+        out = built + [m.fs.clone(built[i % len(built)]) for i in range(count - len(built))]
+        for i, r in enumerate(out):
+            r.name = f"Rabbit{i + 1}"
+            r.scale = ((0.70, 0.66, 0.74, 0.68, 0.72)[i % 5],) * 3
+        return out
+
+    m._rabbit_sculpt = rabbit_sculpt
+    m.make_rabbits = make_rabbits
+
+
+# ------------------------------------------------------------ penguins ---
+def _kit_r3(m):
+    _kit(m)
+    PS = m.PEN_SHOULDER
+    BLACKP, WHITEP = m.PENGUIN_BLACK, (0.95, 0.95, 0.93, 1)
+
+    def penguin_sculpt(blob, limb):
+        blob((0, 0, 0.76), (0.28, 0.29, 0.42))                  # bullet body, widest low
+        blob((0.05, 0, 0.66), (0.26, 0.27, 0.30))               # full belly
+        blob((0.01, 0, 1.10), (0.19, 0.215, 0.17))              # narrowing shoulders
+        limb((0.01, 0, 1.18), (0.02, 0, 1.36), 0.165, 0.15)     # short thick neck
+        blob((0.02, 0, 1.445), (0.16, 0.155, 0.155))            # crown
+        blob((0.08, 0, 1.41), (0.10, 0.12, 0.10))               # cheeks
+        limb((0.10, 0, 1.46), (0.16, 0, 1.43), 0.07, 0.045)     # forehead into the beak
+        blob((0.13, 0, 1.53), (0.05, 0.12, 0.022))              # brow ridge
+        limb((-0.20, 0, 0.48), (-0.33, 0, 0.33), 0.09, 0.03)    # tail nub
+        blob((-0.32, 0, 0.34), (0.07, 0.09, 0.022), (0, -40, 0))
+        for s in (1, -1):
+            for i in range(12):                                 # broad tapering flipper, tilted so it reads from the front
+                t = i / 11
+                y = 0.20 + 0.58 * t
+                chord = 0.15 - 0.095 * t * t
+                blob((-0.02 - 0.05 * t, y * s, PS - 0.04 * t), (chord, 0.06, 0.04 - 0.016 * t), (0, -36, 0))
+            y = 0.11 * s
+            limb((0, y, 0.42), (0.03, y, 0.10), 0.085, 0.07)     # stubby leg
+            blob((0.0, y, 0.06), (0.08, 0.07, 0.06))             # heel
+            for dy in (-0.06, 0.0, 0.06):
+                limb((0.02, y, 0.05), (0.21, y + dy, 0.035), 0.04, 0.03)   # three broad toes
+            blob((0.12, y, 0.035), (0.09, 0.09, 0.025))          # web
+
+    old_paint = m._penguin_paint
+
+    def penguin_paint_f(boots):
+        def paint(x, y, z):
+            ay = abs(y)
+            e = math.sqrt((y / 0.235) ** 2 + ((z - 0.78) / 0.50) ** 2)
+            belly = (1 - _ss(0.94, 0.975, e)) * _ss(0.0, 0.05, x) * (1 - _ss(0.25, 0.27, ay))
+            rgba = _mixc(BLACKP, WHITEP, belly)
+            fl = _ss(0.23, 0.26, ay) * _band3(PS - 0.16, PS + 0.12, z)
+            rgba = _mixc(rgba, WHITEP, fl * (1 - _ss(PS - 0.045, PS - 0.025, z)))   # pale flipper underside
+            return _mixc(rgba, boots, 1 - _ss(0.15, 0.17, z))
+        return paint
+
+    old_props = m._penguin_props
+
+    def penguin_props_f(agent):
+        beak = (0.42, 0.24, 0.16, 1) if agent else (0.95, 0.55, 0.1, 1)
+
+        def skip(kind, args, colour, w):
+            c = tuple(colour)
+            return "Head" in w and kind == "blob" and c in (tuple(m.TRIM), tuple(m.INK))   # bead eyes
+
+        def add(kit):
+            head, hips = {"Head": 1.0}, {"Hips": 1.0}
+            eyes(kit, 0.16, 0.07, 1.495, 0.042, (0.10, 0.06, 0.03, 1), head)
+            kit.limb((0.285, 0, 1.418), (0.312, 0, 1.392), 0.014, 0.007, beak, head)          # hooked beak tip
+            for s in (1, -1):
+                kit.blob((0.205, 0.022 * s, 1.448), (0.012, 0.005, 0.005), (0.1, 0.06, 0.04, 1), head)   # nostrils
+            if agent:
+                dark = (0.24, 0.14, 0.07, 1)
+                for s in (1, -1):
+                    for dx in (0.17, 0.0):
+                        yy = (0.24 if dx else 0.28) * s
+                        kit.blob((dx + 0.01, yy * 1.02, 0.665), (0.06, 0.04, 0.02), dark, hips)   # pouch flaps
+                        kit.blob((dx + 0.045, yy * 1.05, 0.645), (0.008, 0.008, 0.008), m.GOLD, hips)  # snap
+                m.ring(kit, (0.30, 0, 0.62), 0.012, 0.05, 0.008, m.GOLD, hips, 10)               # buckle frame
+                kit.blob((0.02, 0.135, 1.60), (0.03, 0.02, 0.025), m.GEAR, head)                 # hat-band bow
+                kit.blob((0.10, 0, 1.70), (0.04, 0.09, 0.02), (0.16, 0.18, 0.21, 1), head)       # pinched crown
+        return wrap_props(old_props(agent), skip, add)
+
+    m._penguin_sculpt = penguin_sculpt
+    m._penguin_paint = penguin_paint_f
+    m._penguin_props = penguin_props_f
+
+
+UPGRADES["film4_shots"] = _film4_r3
+UPGRADES["film6_shots"] = _film6_r3
+UPGRADES["ice_kit"] = _kit_r3
