@@ -358,7 +358,7 @@ def make_dog(scarf=True):
 def arm(pose, side, fwd=0.0, out=0.0, bend=0.0):
     down = 1.25 if side == "R" else -1.3
     pose["UpperArm_" + side] = (fwd, 0, down * (1 - out))
-    pose["ForeArm_" + side] = (0, bend if side == "L" else -bend, 0)
+    pose["ForeArm_" + side] = (0, -bend if side == "L" else bend, 0)     # elbows bend forward (L: -yaw, R: +yaw)
 
 
 def talk(shot_name, who, scale=1.0):
@@ -772,8 +772,8 @@ def tapas_set():
     return [(-4.6, 1.6, 4.5, 5.6), (3.0, 6.2, 4.3, 7.3), (-4.95, -4.05, -0.45, 0.45), (-1.45, -0.55, -1.05, -0.15)]
 
 
-def street_set():
-    """A narrow old-town street along X: houses both sides, bunting overhead, cobbles."""
+def street_set(night=False):
+    """A narrow old-town street along X: houses both sides, bunting overhead, cobbles. night=True: lamplit."""
     s = fs.Set()
     fs.add_ground(s, PAVING)
     s.box((0, 0, 0.01), (220, 6.4, 0.02), (0.70, 0.62, 0.52, 1))
@@ -790,7 +790,16 @@ def street_set():
                 s.ball((x, y, zz - 0.28), (0.02, 0.22, 0.26), (FLAMENCO, YELLOW)[k % 2])
         s.stick((x, -3.4, 6.0), (x, 3.4, 6.0), 0.015, 0.015, INK)
     s.build("Street")
-    sun_light()
+    if night:
+        night_light()
+        for x in range(-40, 50, 12):
+            s2 = fs.Set()
+            s2.stick((x, 3.3, 3.2), (x, 2.7, 3.2), 0.05, 0.05, IRON)
+            s2.ball((x, 2.7, 3.0), (0.18, 0.18, 0.25), (1.0, 0.85, 0.5, 1))
+            s2.build("StreetLamp")
+            f1.add_lamp((x, 2.5, 2.9), 160, (1.0, 0.72, 0.42))
+    else:
+        sun_light()
     return [(-90, 90, 3.5, 12), (-90, 90, -12, -3.5)]
 
 
@@ -1495,6 +1504,544 @@ def shot_credits(shot):
         shot.caption(b2, 1.3 + 2.5 * i, 3.4 + 2.5 * i, y=0.2, size=0.06, colour=PAPER, keep=True)
 
 
+# ============================================================ new shots ==
+# Added for the 9-minute cut: stakeout, market, roadblock, picnic, pursuit.
+def barrel(s, x, y, h=1.0, r=0.42):
+    s.stick((x, y, 0), (x, y, h), r, r, WOOD, 16)
+    for z in (0.18, h - 0.22):
+        s.stick((x, y, z), (x, y, z + 0.06), r + 0.02, r + 0.02, IRON, 16)
+
+
+def make_note():
+    s = fs.Set()
+    s.box((0, 0, 0), (0.32, 0.02, 0.24), PAPER)
+    s.box((0, -0.012, 0.03), (0.22, 0.004, 0.02), INK)
+    s.box((0, -0.012, -0.03), (0.16, 0.004, 0.02), INK)
+    return s.build("Note")
+
+
+def make_orange(size=0.11):
+    s = fs.Set()
+    s.ball((0, 0, 0), (size,) * 3, ORANGE)
+    s.ball((0, 0, size * 0.95), (0.03, 0.03, 0.02), LEAF)
+    return s.build("HardOrange")
+
+
+def throw(a, b, start, length, height=1.5):
+    """An arc from a to b between start and start+length."""
+    a, b = V(a), V(b)
+    def at(t):
+        k = ramp(t, start, start + length)
+        return a.lerp(b, k) + V((0, 0, 4 * height * k * (1 - k)))
+    return at
+
+
+ALLEY = {"dog": V((1.4, 3.0, 0)), "ines": V((3.0, 3.1, 0))}
+KEY_GOLD = (0.95, 0.72, 0.18, 1)
+
+
+def shot_stakeout(shot):
+    """That night, a lamplit street. Dog and Ines hide behind barrels; two magpies tiptoe past with a giant key
+    and a note. Dog sneezes. Ines purrs like a big cat; the magpies flee and drop the note: La Mancha."""
+    solids = street_set(night=True)
+    s = fs.Set()
+    for x, y in ((1.0, 2.2), (1.9, 2.3), (3.2, 2.2), (3.9, 2.6)):
+        barrel(s, x, y)
+    s.box((-6.0, 2.6, 0.4), (1.2, 0.9, 0.8), WOOD)                              # crates and a cart wheel
+    s.box((-5.6, 2.7, 1.1), (0.8, 0.7, 0.6), WOOD)
+    s.stick((7.5, 2.9, 0.6), (7.5, 3.1, 0.6), 0.6, 0.6, WOOD, 16)
+    for k in range(6):
+        a = PI * k / 6
+        s.stick((7.5, 3.0, 0.6 - 0.55 * math.cos(a)), (7.5, 3.0, 0.6 + 0.55 * math.cos(a)), 0.03, 0.03, IRON)
+    for x in (-12, -3, 9, 18):                                                  # flower pots on the walls
+        s.stick((x, 3.3, 2.4), (x, 3.3, 2.75), 0.18, 0.22, TERRACOTTA)
+        s.ball((x, 3.3, 2.85), (0.25, 0.25, 0.18), (0.85, 0.1, 0.3, 1))
+    s.build("Alley")
+    ines, dog = make_ines(), make_dog()
+    shot.actor(dog, K.turkey_actor(at=ALLEY["dog"], heading=-HALF, seed=0.2, startle=None, talk=talk("stakeout", "DOG"),
+                                   extra=lambda pose, t: pose.update(at=ALLEY["dog"] + V((0, 0, -0.35 * (1 - pulse(t, 28.5, 40, 0.4)))),
+                                                                     heading=-HALF) or pose,
+                                   look=lambda t: (0.6 * math.sin(0.4 * t) * (1 - pulse(t, 18.0, 22.0, 0.2)) - 0.5 * pulse(t, 20.4, 21.2, 0.1), 0.0)))
+
+    def i_act(pose, t):
+        up = pulse(t, 23.0, 40, 0.6)
+        pose["at"] = ALLEY["ines"] + V((0, 0, -0.6 + 0.6 * up))
+        pose["heading"] = -HALF
+        claw = pulse(t, 23.4, 26.5, 0.3)
+        arm(pose, "R", fwd=1.0 * claw, out=0.9 * claw, bend=1.2 * claw)
+        arm(pose, "L", fwd=1.0 * claw, out=0.9 * claw, bend=1.2 * claw)
+        add_turn(pose, "Head", pitch=-0.2 * claw)
+        return pose
+
+    shot.actor(ines, K.person(at=ALLEY["ines"], extra=i_act, talk=talk("stakeout", "INES")))
+    mags = make_magpies(2)
+    flee = 25.4
+    paths = []
+    for i, m in enumerate(mags):
+        y = -0.6 + 0.9 * i
+        stop = 1.6 + 1.1 * i
+        p = Path([(0, -26 - 1.2 * i, y, 0), (11.5, stop, y, 0), (flee, stop + 0.01, y, 0), (flee + 0.4, stop + 0.4, y, 0), (flee + 4.0, 30 + 2 * i, y + 0.4, 0), (60, 30 + 2 * i, y + 0.4, 0)])
+        paths.append(p)
+
+        def m_act(pose, t, p=p, i=i):
+            if i == 0:
+                arm(pose, "R", fwd=1.1, out=0.25, bend=0.7)                     # carries the key up front
+            if t < 11.5:
+                pose["heading"] = 0.0
+                pose["lift"] = 0.06 * abs(math.sin(5 * t + i))               # tiptoe
+            elif t < flee:
+                pose["heading"] = (HALF if i == 0 else -HALF) * pulse(t, 12.0, 18.5, 0.3) + 0.9 * math.sin(3 * t) * pulse(t, 20.0, 23.5, 0.2)
+                wag = pulse(t, 13.0, 18.0, 0.3)
+                arm(pose, "L", fwd=0.6 * wag, out=0.8 * wag + 0.3 * wag * math.sin(8 * t + i), bend=0.6 * wag)
+            else:
+                pose["heading"] = 0.15
+                arm(pose, "L", fwd=0.3, out=1.9, bend=0.2)
+                pose["lift"] = 0.3 * pulse(t, flee, flee + 0.5, 0.2)
+            return pose
+
+        shot.actor(m, K.person(p, waddle=0.12, extra=m_act, talk=talk("stakeout", "MAGPIE")))
+    held(mags[0], "Hand_R", (0.1, -0.78, MAG_SHOULDER - 0.05), KEY_GOLD, (0.05, 0.05, 0.32))
+    held(mags[0], "Hand_R", (0.1, -0.78, MAG_SHOULDER + 0.3), KEY_GOLD, (0.14, 0.04, 0.14))
+    note = make_note()
+    drop = flee + 0.3
+    m1 = paths[1]
+    note_hand = lambda t: m1.at(t) + V((0.35, 0.0, 0.85))
+    land = note_hand(drop) + V((0.6, 0, 0)) - V((0, 0, note_hand(drop).z - 0.02))
+    pick = 31.0
+
+    def note_at(t):
+        if t < drop:
+            return note_hand(t)
+        if t < pick:
+            k = ramp(t, drop, drop + 1.0)
+            return note_hand(drop).lerp(land, k) + V((0.15 * math.sin(9 * t) * (1 - k), 0, 0.2 * math.sin(PI * k)))
+        return ALLEY["dog"] + V((0.0, -0.45, 1.0))
+
+    K.mover(shot, note, note_at, pitch=lambda t: 0.0 if t < drop else (HALF * ramp(t, drop, drop + 1.0) if t < pick else 0.0),
+            heading=lambda t: 0.0 if t < pick else HALF)
+    shot.camera(lambda t: V((-14 + 6 * ramp(t, 0, 11), -2.6, 1.7)), lambda t: paths[0].at(min(t, 11.5)) + V((2, 0, 0.9)), lens=28)
+    shot.cut(6.0, 11.0, (3.4, 4.4, 1.4), lambda t: paths[0].at(t) + V((0, 0, 0.8)), lens=32)
+    shot.cut(11.0, 18.5, (3.6, -2.6, 1.3), V((2.0, 0.0, 0.9)), lens=34)
+    shot.cut(18.5, 22.8, (-1.4, 2.6, 1.1), ALLEY["dog"] + V((0, 0, 0.6)), lens=36)
+    shot.cut(22.8, 27.0, (2.2, -2.4, 1.2), V((2.6, 1.8, 0.9)), lens=26)
+    shot.cut(27.0, 31.0, (-1.5, -1.5, 1.2), land + V((0, 0, 0.3)), lens=34)
+    shot.cut(31.0, 36.0, (-0.6, 2.7, 1.3), ALLEY["dog"] + V((0, -0.3, 0.95)), lens=40)
+    shot.label("THE KEY", paths[0].at(13) + V((0.1, -0.6, 2.0)), 13.0, 16.5)
+
+
+STALL = V((0.0, 2.6, 0))
+
+
+def market_set():
+    """Toro's cousin's stall in the morning market: striped awning, crates of oranges, fans for sale."""
+    solids = street_set()
+    s = fs.Set()
+    for k, (x, colour) in enumerate(((-9.0, ALBERO), (0.0, FLAMENCO), (9.0, EMERALD), (-18.0, TILE_BLUE))):
+        s.box((x, 2.6, 0.45), (3.2, 1.0, 0.9), WOOD)                            # stall tables
+        for i in range(7):
+            s.box((x - 1.5 + 0.5 * i, 2.6 - 0.2 * (i % 2), 2.55 + 0.04 * (i % 2)), (0.5, 1.6, 0.06), (colour if i % 2 else PAPER))
+        for px in (-1.5, 1.5):
+            s.stick((x + px, 1.9, 0), (x + px, 1.9, 2.5), 0.04, 0.04, WOOD)
+            s.stick((x + px, 3.2, 0), (x + px, 3.2, 2.5), 0.04, 0.04, WOOD)
+    rng = random.Random(7)
+    for i in range(26):                                                         # the orange stall (Toro's cousin)
+        s.ball((-1.3 + 0.2 * (i % 13) + rng.uniform(-0.03, 0.03), 2.4 + 0.25 * (i // 13), 0.98 + 0.05 * (i // 13)), (0.1,) * 3, ORANGE)
+    for i in range(5):                                                          # fans
+        a = -0.6 + 0.3 * i
+        s.ball((0.55 + 0.18 * i, 2.35, 1.0), (0.14, 0.02, 0.12), (FLAMENCO, YELLOW, TILE_BLUE, MINT, PAPER)[i])
+    for i in range(10):                                                         # the other stalls: melons, peppers, fish
+        s.ball((-10.3 + 0.28 * i, 2.5, 1.0), (0.14, 0.14, 0.12), (0.4, 0.6, 0.2, 1))
+        s.ball((7.7 + 0.28 * i, 2.5, 0.96), (0.1, 0.06, 0.06), (0.85, 0.1, 0.05, 1))
+        s.ball((-19.3 + 0.28 * i, 2.5, 0.95), (0.13, 0.04, 0.05), (0.7, 0.75, 0.8, 1))
+    s.build("Market")
+    text("NARANJAS", (0.0, 1.85, 2.2), 0.25, PAPER)
+    return solids + [(x - 1.6, x + 1.6, 2.0, 3.2) for x in (-18, -9, 0, 9)]
+
+
+def shot_market(shot):
+    """Morning, the market. Toro at his cousin's orange stall hands out gadgets: a fan that is a radio,
+    and a very hard orange. Dog drops the orange on his foot."""
+    market_set()
+    shoppers = f2.make_citizens(6)
+    for i, p in enumerate(shoppers):
+        if i < 4:                                                               # browsing at the other stalls
+            spot = V(((-9.6, -8.4, 8.4, 9.6)[i], 1.4, 0))
+            shot.actor(p, K.person(at=spot, heading=HALF + 0.2 * math.sin(i),
+                                   extra=lambda pose, t, i=i: arm(pose, "R", fwd=0.9 * pulse(t, 4 + 7 * i % 20, 8 + 7 * i % 20, 0.4), bend=0.5) or pose))
+        else:                                                                   # strolling along the far end
+            x0, d = (-34, 1) if i == 4 else (34, -1)
+            path = Path([(0, x0, -2.4, 0), (40, x0 + d * 26, -2.4, 0)])
+            shot.actor(p, K.person(path, extra=lambda pose, t, d=d: pose.update(heading=0.0 if d > 0 else PI) or pose))
+    ines, toro, dog = make_ines(), make_toro(), make_dog()
+    d_spot, i_spot = V((-0.6, 0.9, 0)), V((0.9, 0.9, 0))
+    d_path = Path([(0, -9, 0.6, 0), (1.0, -9, 0.6, 0), (6.0, *d_spot.xyz), (60, *d_spot.xyz)])
+    i_path = Path([(0, -10.2, 1.0, 0), (1.0, -10.2, 1.0, 0), (6.3, *i_spot.xyz), (60, *i_spot.xyz)])
+    drop = 25.2
+
+    def d_extra(pose, t):
+        if t > 6.0:
+            pose["heading"] = HALF
+        hop = pulse(t, drop + 0.3, drop + 3.2, 0.2)
+        pose["lift"] = 0.35 * abs(math.sin(9 * t)) * hop
+        if hop:
+            pose["heading"] = HALF + 0.5 * math.sin(6 * t)
+        f1.turkey_present(pose, min(1.0, pulse(t, 19.5, drop, 0.3) + 0.6 * pulse(t, 11.6, 16.5, 0.3)))
+        return pose
+
+    shot.actor(dog, K.turkey_actor(d_path, seed=0.3, talk=talk("market", "DOG"), extra=d_extra,
+                                   look=lambda t: (0.0, -0.5 * pulse(t, 19.5, 24.0, 0.3) + 0.4 * pulse(t, drop + 0.3, drop + 3, 0.2))))
+
+    def i_extra(pose, t):
+        if t > 6.3:
+            pose["heading"] = HALF + 0.2
+        fan = pulse(t, 28.5, 33.5, 0.3)
+        arm(pose, "R", fwd=0.6 * fan, out=1.4 * fan + 0.2 * fan * math.sin(10 * t), bend=0.8 * fan)
+        if fan:
+            add_turn(pose, "Hips", roll=0.08 * math.sin(4 * t) * fan)
+        return pose
+
+    shot.actor(ines, K.person(i_path, extra=i_extra, talk=talk("market", "INES")))
+
+    def t_act(pose, t):
+        give = pulse(t, 10.6, 12.2, 0.3) + pulse(t, 18.6, 20.4, 0.3)
+        arm(pose, "R", fwd=1.2 * give, out=0.2, bend=0.3 * give)
+        add_turn(pose, "Spine", pitch=0.25 * give)
+        shrug = pulse(t, 27.2, 28.8, 0.3)
+        arm(pose, "L", fwd=0.4 * shrug, out=1.2 * shrug, bend=1.0 * shrug)
+        return pose
+
+    toro_at = V((0.0, 3.6, 0))
+    shot.actor(toro, K.person(at=toro_at, heading=-HALF, talk=talk("market", "TORO"), extra=t_act))
+    fan = fs.Set()
+    for k in range(7):
+        a = -0.9 + 0.3 * k
+        fan.box((0.18 * math.sin(a), 0, 0.18 * math.cos(a)), (0.08, 0.01, 0.3), (FLAMENCO, YELLOW)[k % 2], a)
+    fan_obj = fan.build("FanRadio")
+    hand_t = toro_at + V((0.0, -0.9, 1.15))
+    K.mover(shot, fan_obj, lambda t: (V((0.75, 2.35, 1.05)) if t < 10.0 else hand_t if t < 11.4 else
+                                      hand_t.lerp(d_spot + V((0.2, 0.45, 0.85)), ramp(t, 11.4, 12.0)) if t < 16.6 else
+                                      d_spot + V((0.4, 0.45, 1.05))), roll=lambda t: 0.0 if t < 12 else 0.3)
+    orange = make_orange()
+    K.mover(shot, orange, lambda t: (V((-0.5, 2.5, 1.05)) if t < 18.4 else hand_t if t < 19.8 else
+                                     hand_t.lerp(d_spot + V((0.3, 0.4, 0.75)), ramp(t, 19.8, 20.4)) if t < drop else
+                                     (d_spot + V((0.3, 0.4, 0.75))).lerp(d_spot + V((0.35, 0.25, 0.11)), ramp(t, drop, drop + 0.35) ** 2) if t < drop + 1.6 else
+                                     d_spot + V((0.35, 0.25, 0.11)) + V((0.6 * ramp(t, drop + 0.35, drop + 1.6), 0, 0))))
+    shot.camera(lambda t: V((-6.0 + 3.5 * ramp(t, 0, 6), -3.0, 1.9)), lambda t: V((-4.0 + 4.0 * ramp(t, 0, 6), 1.8, 1.2)), lens=24)
+    shot.cut(6.0, 10.4, (-1.8, -2.6, 1.6), toro_at + V((0, 0, 1.8)), lens=34)
+    shot.cut(10.4, 17.0, (1.6, -1.6, 1.4), V((0.0, 1.6, 1.3)), lens=34)
+    shot.cut(17.0, 23.0, (-1.4, -1.2, 1.5), toro_at + V((-0.2, -0.6, 1.4)), lens=32)
+    shot.cut(23.0, 28.0, (0.6, -2.2, 0.9), d_spot + V((0.2, 0.2, 0.6)), lens=32)
+    shot.cut(28.0, 36.0, (-0.6, -2.8, 1.7), V((0.4, 1.6, 1.3)), lens=26)
+    shot.label("VERY HARD ORANGE", d_spot + V((0.3, 0.4, 1.7)), 20.5, 24.0)
+
+
+CART = V((10.0, 0.0, 0))
+STOP_X = 2.0
+
+
+def make_cart():
+    """A two-wheeled hay cart, lying across the road (long side along Y). Origin on the road."""
+    s = fs.Set()
+    s.box((0, 0, 0.9), (1.8, 3.8, 0.12), WOOD)
+    for k in (-1, 1):
+        s.box((0.9 * k, 0, 1.25), (0.08, 3.8, 0.6), WOOD)
+        s.stick((0.0, 1.95 * k, 0.6), (0.0, 2.05 * k, 0.6), 0.6, 0.6, WOOD, 16)
+    s.box((0, 0, 1.6), (1.6, 3.6, 1.0), (0.88, 0.74, 0.36, 1))
+    s.ball((0, 0, 2.1), (0.8, 1.7, 0.4), (0.92, 0.80, 0.42, 1))
+    s.stick((0, -1.9, 0.9), (0, -3.6, 0.5), 0.05, 0.05, WOOD)
+    return s.build("HayCart")
+
+
+def shot_roadblock(shot):
+    """La Mancha. A hay cart blocks the road; three magpies on top demand a toll. Toro gets off the scooter
+    and charges: the cart spins off the road. The last magpie is knocked down by Dog's very hard orange."""
+    mancha_set()
+    for i, (x, y) in enumerate([(-20, 26), (-8, 30), (6, 31), (20, 28), (34, 24)]):
+        windmill_sails(shot, x, y, rate=0.4 + 0.05 * i)
+    stop = 5.0
+    s_at = lambda t: V((STOP_X - 0.5 * max(stop - t, 0.0) ** 2, 0.8, 0.03 * abs(math.sin(9 * t)) * (t < stop)))
+    scooter = make_scooter()
+    K.mover(shot, scooter, s_at, 0.0, pitch=lambda t: -0.08 * pulse(t, stop - 0.5, stop + 0.4, 0.2))
+    ines, toro, dog = make_ines(), make_toro(), make_dog()
+    charge, hit = 16.8, 18.8
+    cart = make_cart()
+    K.mover(shot, cart, lambda t: CART if t < hit else CART + V((2.5 * ramp(t, hit, hit + 1.4), 7.0 * ramp(t, hit, hit + 1.4) ** 0.7, 0)),
+            heading=lambda t: 1.6 * ramp(t, hit, hit + 1.4), roll=lambda t: -1.1 * ramp(t, hit + 0.4, hit + 1.4))
+
+    def riders(name, seat, path, sit_until):
+        where, hd = K.riding(s_at, 0.0, SCOOTER_SEATS[seat])
+        sit = f2.seated(lambda pose, t: arm(pose, "R", fwd=1.2, bend=0.4) or arm(pose, "L", fwd=1.2, bend=0.4) or pose)
+
+        def act(pose, t):
+            if t < sit_until:
+                pose = sit(pose, t)
+                pose["at"] = where(t) - V((0, 0, 0.12))
+                pose["heading"] = 0.0
+            return pose
+        return act
+
+    # Ines stays at the handlebars until 22, then stands beside the scooter.
+    i_path = Path([(0, STOP_X - 0.15, 0.8, 0), (22.0, STOP_X - 0.15, 0.8, 0), (23.0, STOP_X + 0.4, 2.2, 0), (60, STOP_X + 0.4, 2.2, 0)])
+    i_sit = riders("INES", "driver", i_path, 22.0)
+    shot.actor(ines, K.person(i_path, talk=talk("roadblock", "INES"),
+                              extra=lambda pose, t: i_sit(pose, t) if t < 22.0 else (pose.update(heading=-0.2) or
+                                                                                     arm(pose, "R", fwd=0.3, out=0.4, bend=1.6) or pose)))
+    t_path = Path([(0, STOP_X - 0.62, 0.8, 0), (7.0, STOP_X - 0.62, 0.8, 0), (8.0, STOP_X - 0.4, 2.2, 0), (10.5, CART.x - 5.5, 1.0, 0),
+                   (charge, CART.x - 5.5, 1.0, 0), (hit, CART.x - 1.3, 0.2, 0), (hit + 1.2, CART.x - 0.6, 0.0, 0), (60, CART.x - 0.6, 0.0, 0)])
+    t_sit = riders("TORO", "pillion", t_path, 7.0)
+    toro_cape(toro)
+
+    def t_extra(pose, t):
+        if t < 7.0:
+            return t_sit(pose, t)
+        pose["heading"] = 0.0 if t > 10.5 else t_path.heading(t)
+        paw = pulse(t, 11.5, charge, 0.3)
+        pose["Thigh_R"] = (-0.5 * paw * max(0.0, math.sin(7 * t)), 0, 0)
+        add_turn(pose, "Spine", pitch=0.55 * pulse(t, 11.0, hit + 0.6, 0.3))
+        add_turn(pose, "Head", pitch=0.35 * pulse(t, 11.0, hit + 0.6, 0.3))
+        dust = pulse(t, hit + 2.0, 40, 0.5)
+        arm(pose, "R", fwd=0.2 * dust, out=1.2 * dust, bend=0.4)
+        return pose
+
+    shot.actor(toro, K.person(t_path, talk=talk("roadblock", "TORO"), extra=t_extra))
+    d_where, _ = K.riding(s_at, 0.0, SCOOTER_SEATS["sidecar"])
+    throw_at = 26.0
+    d_path = Path([(0, *d_where(0).xyz), (9.0, *d_where(9.0).xyz), (10.0, STOP_X + 1.4, -0.9, 0), (60, STOP_X + 1.4, -0.9, 0)])
+    shot.actor(dog, K.turkey_actor(d_path, seed=0.5, talk=talk("roadblock", "DOG"),
+                                   extra=lambda pose, t: (pose.update(at=d_where(t)) if t < 9.0 else None) or
+                                   pose.update(heading=0.0 if t < 9.0 or t > 10.0 else d_path.heading(t)) or
+                                   f1.turkey_present(pose, pulse(t, throw_at - 1.0, throw_at + 0.2, 0.2)) or pose))
+    mags = make_magpies(3)
+    tops = [CART + V((0, -1.2 + 1.2 * i, 2.35)) for i in range(3)]
+    for i, m in enumerate(mags):
+        top = tops[i]
+        if i < 2:
+            away = CART + V((14 + 4 * i, -12 + 22 * i, 0))
+            land = CART + V((2.0, -3.0 + 6 * i, 0))
+
+            def m_at(t, top=top, away=away, land=land):
+                if t < hit:
+                    return top
+                if t < hit + 1.2:
+                    k = ramp(t, hit, hit + 1.2)
+                    return top.lerp(land, k) + V((0, 0, 2.0 * math.sin(PI * k)))
+                return land.lerp(away, ramp(t, hit + 2.0, hit + 6.0))
+        else:
+            fall = throw_at + 1.2
+            land = CART + V((1.2, 3.8, 0))
+
+            def m_at(t, top=top, land=land, fall=fall):
+                if t < hit:
+                    return top
+                if t < hit + 0.6:
+                    return top + V((0, 0, -0.6 * ramp(t, hit, hit + 0.6)))                   # clings to the falling cart
+                hang = V((CART.x + 1.6, CART.y + 4.6, 1.6))                                    # on the cart's upturned wheel
+                if t < fall:
+                    return top.lerp(hang, ramp(t, hit + 0.6, hit + 1.6))
+                k = ramp(t, fall, fall + 0.6)
+                return hang.lerp(land, k)
+
+        def act(pose, t, i=i, m_at=m_at):
+            pose["at"] = m_at(t)
+            pose["heading"] = PI + 0.3 * (i - 1)
+            if t < hit:
+                shout = pulse(t, 5.5 + 2.5 * i, 8.0 + 2.5 * i, 0.3)
+                arm(pose, "R", fwd=0.8, out=0.4 + 1.2 * shout, bend=0.6)
+                arm(pose, "L", fwd=0.5, out=0.6, bend=1.2)
+            elif i < 2:
+                arm(pose, "R", fwd=0.3, out=1.9, bend=0.2)
+                arm(pose, "L", fwd=0.3, out=1.9, bend=0.2)
+                pose["heading"] = aim(pose["at"], CART + V((14 + 4 * i, -12 + 22 * i, 0)))
+            else:
+                k = pulse(t, hit + 0.6, throw_at + 1.2, 0.2)
+                arm(pose, "R", fwd=0.2, out=2.0 * k, bend=0.3)
+                arm(pose, "L", fwd=0.2, out=2.0 * k, bend=0.3)
+                if t > throw_at + 1.8:
+                    add_turn(pose, "Spine", pitch=-0.4)
+                    pose["heading"] = PI + 1.2
+            return pose
+
+        shot.actor(m, K.person(at=top, extra=act, talk=talk("roadblock", "MAGPIE")))
+    orange = make_orange()
+    hang_at = V((CART.x + 1.6, CART.y + 4.6, 1.6 + 1.0))
+    arc = throw(V((STOP_X + 1.6, -0.6, 1.0)), hang_at, throw_at, 1.2, height=1.6)
+    K.mover(shot, orange, lambda t: V((STOP_X + 1.6, -0.6, 1.0)) if t < throw_at else arc(t) if t < throw_at + 1.2 else
+            hang_at.lerp(hang_at + V((2.0, 1.0, -2.55)), ramp(t, throw_at + 1.2, throw_at + 2.0)))
+    K.show(shot, orange, throw_at - 1.0)
+    shot.poof(CART + V((-0.8, 0.0, 1.0)), hit, count=16, size=0.9, reach=3.0, colour=(0.92, 0.8, 0.42, 1))
+    shot.poof(hang_at, throw_at + 1.2, count=8, size=0.4, reach=1.0, colour=YELLOW)
+    shot.camera(lambda t: s_at(t) + V((-6.0, -6.0, 1.8)), lambda t: s_at(t) + V((3.0, 0, 1.0)), lens=28)
+    shot.cut(5.0, 10.5, (STOP_X + 4.5, -3.8, 2.4), CART + V((0, 0, 2.6)), lens=32)
+    shot.cut(10.5, 16.0, (CART.x - 3.0, -3.5, 1.6), lambda t: t_path.at(t) + V((0, 0, 1.6)), lens=34)
+    shot.cut(16.0, 20.5, (CART.x - 5.0, -10.0, 3.0), CART + V((0, 1.5, 1.2)), lens=26)
+    shot.cut(20.5, 23.0, (CART.x + 4.5, CART.y + 1.0, 2.0), hang_at, lens=34)
+    shot.cut(23.0, 26.5, (STOP_X - 1.0, -4.0, 1.5), lambda t: V((STOP_X + 4.5, 1.0, 1.4)), lens=24)
+    shot.cut(26.5, 31.0, (CART.x - 2.0, CART.y + 1.0, 1.4), CART + V((1.4, 3.8, 0.6)), lens=32)
+    shot.cut(31.0, 36.0, (STOP_X + 3.0, -5.5, 1.6), V((STOP_X + 1.5, 0.6, 1.2)), lens=28)
+    shot.label("TOLL ROAD", CART + V((0, -2.6, 3.6)), 6.0, 9.5)
+
+
+PICNIC = V((0.0, -16.0, 0))
+
+
+def shot_picnic(shot):
+    """Lunch on a ridge, watching the big windmill. Bocadillos. Ines admits she is afraid of heights;
+    Dog is afraid only of gravy. Through the binoculars: the magpies loading a balloon."""
+    mancha_set(hideout=True)
+    for i, (x, y) in enumerate([(-30, 30), (-18, 34), (18, 34), (30, 30), (42, 26)]):
+        windmill_sails(shot, x, y, rate=0.4 + 0.05 * i)
+    windmill_sails(shot, 0, 22, h=9.0, r=2.5, size=7.0, rate=0.25)
+    s = fs.Set()
+    px, py = PICNIC.x, PICNIC.y
+    s.box((px, py, 0.02), (3.0, 2.2, 0.04), (0.85, 0.1, 0.12, 1))                # a red checked blanket
+    for i in range(6):
+        s.box((px - 1.25 + 0.5 * i, py, 0.045), (0.25, 2.2, 0.01), PAPER)
+    s.stick((px - 3.0, py + 1.6, 0), (px - 3.0, py + 1.6, 2.2), 0.22, 0.16, (0.35, 0.25, 0.18, 1))   # olive tree
+    for k, (dx, dy, dz) in enumerate(((0, 0, 2.8), (0.9, 0.3, 2.5), (-0.8, -0.2, 2.6), (0.2, 0.7, 3.2))):
+        s.ball((px - 3.0 + dx, py + 1.6 + dy, dz), (1.1, 1.0, 0.7), (0.42, 0.52, 0.32, 1))
+    s.box((px + 0.6, py + 0.5, 0.15), (0.6, 0.4, 0.25), WICKER)                  # basket
+    s.ball((px + 0.6, py + 0.5, 0.3), (0.25, 0.15, 0.12), (0.9, 0.7, 0.4, 1))
+    s.stick((px - 0.2, py + 0.7, 0.04), (px - 0.2, py + 0.7, 0.42), 0.07, 0.05, (0.2, 0.45, 0.2, 1))  # a bottle
+    for x in (-0.8, 0.7):                                                          # two hay bales to sit on
+        s.box((px + x, py - 0.5 - (0.0 if x > 0 else -0.2), 0.3), (0.9, 0.6, 0.6), (0.88, 0.74, 0.36, 1))
+    s.build("Picnic")
+    basket, envelope = make_balloon()
+    basket.location = BALLOON
+    mags = make_magpies(3)
+    for i, m in enumerate(mags):
+        a = V((-4.0 + 1.1 * i, 15.0, 0))
+        bx, by = BALLOON.x - 1.0, BALLOON.y - 0.6 + 0.3 * i
+        loop = Path([(0, *a.xyz), (2 + i, *a.xyz), (6 + i, bx, by, 0), (8 + i, bx, by, 0), (12 + i, *a.xyz), (16 + i, *a.xyz),
+                     (20 + i, bx, by, 0), (22 + i, bx, by, 0), (26 + i, *a.xyz), (30 + i, *a.xyz), (34 + i, bx, by, 0), (60, bx, by, 0)])
+        held(m, "Hand_R", (0.1, -0.78, MAG_SHOULDER - 0.15), (0.75, 0.65, 0.45, 1), (0.13, 0.11, 0.15))
+        shot.actor(m, K.person(loop, waddle=0.15))
+    ines, toro, dog = make_ines(), make_toro(), make_dog()
+    sitting = lambda bite_at: f2.seated(lambda pose, t: arm(pose, "R", fwd=0.9 + 0.5 * max(pulse(t, b, b + 1.6, 0.3) for b in bite_at), bend=1.2 +
+                                                            0.5 * max(pulse(t, b, b + 1.6, 0.3) for b in bite_at)) or pose)
+    i_seat, t_seat = PICNIC + V((-0.8, -0.3, -0.42)), PICNIC + V((0.7, -0.5, -0.42))
+    i_sit = sitting((3.0, 9.0, 30.0))
+
+    def i_act(pose, t):
+        pose = i_sit(pose, t)
+        pose["heading"] = HALF - 0.3 - 0.5 * pulse(t, 12.0, 22.0, 0.5)
+        add_turn(pose, "Head", pitch=0.3 * pulse(t, 13.0, 17.0, 0.5))
+        return pose
+
+    shot.actor(ines, K.person(at=i_seat, heading=HALF - 0.3, extra=i_act, talk=talk("picnic", "INES")))
+    t_sit = sitting((1.0, 6.0, 26.0))
+
+    def t_act(pose, t):
+        pose = t_sit(pose, t)
+        pose["heading"] = HALF + 0.4 - 0.4 * pulse(t, 25.0, 34.0, 0.5)
+        pat = pulse(t, 19.0, 22.0, 0.4)
+        arm(pose, "L", fwd=0.9 * pat, out=0.5 * pat, bend=0.4)
+        return pose
+
+    shot.actor(toro, K.person(at=t_seat, heading=HALF + 0.4, extra=t_act, talk=talk("picnic", "TORO")))
+    d_at = PICNIC + V((0.2, 1.0, 0.0))
+    binos = pulse
+    shot.actor(dog, K.turkey_actor(at=d_at, heading=HALF, seed=0.3, talk=talk("picnic", "DOG"),
+                                   extra=lambda pose, t: pose.update(heading=HALF if (t < 8.0 or t > 26.0) else -HALF + 0.4) or
+                                   f1.turkey_present(pose, binos(t, 26.5, 36, 0.3)) or pose,
+                                   look=lambda t: (0.0, 0.25 * binos(t, 26.5, 36, 0.3))))
+    bino = fs.Set()
+    for k in (-1, 1):
+        bino.stick((0, 0.07 * k, 0), (0.18, 0.07 * k, 0), 0.05, 0.06, BLACK)
+    b_obj = bino.build("Binoculars")
+    K.mover(shot, b_obj, d_at + V((0.0, 0.42, 1.05)), HALF)
+    K.show(shot, b_obj, 26.5)
+    shot.camera(lambda t: PICNIC + V((1.5 * math.sin(0.1 * t), -7.0, 2.2)), (0, 18, 4.0), lens=28)
+    shot.cut(6.0, 12.0, PICNIC + V((-2.4, 1.6, 1.3)), PICNIC + V((0.2, -0.4, 0.9)), lens=32)
+    shot.cut(12.0, 18.0, PICNIC + V((-0.2, 1.8, 1.0)), i_seat + V((0, 0, 1.2)), lens=38)
+    shot.cut(18.0, 26.0, PICNIC + V((2.2, 1.6, 1.2)), PICNIC + V((-0.2, -0.3, 0.9)), lens=32)
+    shot.cut(26.0, 30.0, PICNIC + V((1.2, 3.4, 1.4)), d_at + V((0, 0.3, 1.0)), lens=36)
+    shot.cut(30.0, 36.0, d_at + V((0, 1.0, 1.05)), BALLOON + V((-2, 0, 1.2)), lens=95)
+    shot.label("THE BALLOON", BALLOON + V((0, 0, 10.5)), 30.5, 35.5)
+
+
+def shot_pursuit(shot):
+    """Over La Mancha. The balloon drifts toward Seville with Dog climbing the rope; El Buitre pecks at it.
+    Below, Ines and Toro chase on the scooter. Dog hauls himself over the edge into the basket."""
+    mancha_set()
+    for i, (x, y) in enumerate([(-20, 26), (-8, 30), (6, 31), (20, 28), (34, 24)]):
+        windmill_sails(shot, x, y, rate=0.4 + 0.05 * i)
+    s = fs.Set()
+    for k, (x, h) in enumerate(((150, 30), (160, 18), (140, 14), (172, 12), (128, 10))):    # Seville on the horizon
+        s.box((x, 60 + 4 * k, h / 2), (5 if k == 0 else 14, 6, h), (ALBERO, WHITEWASH, (0.92, 0.80, 0.70, 1))[k % 3])
+    s.build("SevilleFar")
+    basket, envelope = make_balloon()
+    bal_at = lambda t: V((-22 + 4.2 * t, 4.0, 13.0 + 0.08 * t + 0.4 * math.sin(0.7 * t)))
+    K.mover(shot, basket, bal_at, roll=lambda t: 0.05 * math.sin(1.3 * t))
+    b = make_buitre()
+    into = 29.0
+
+    def b_act(pose, t):
+        pose["at"] = bal_at(t) + V((0.3, 0.3, 0.1))
+        peck = pulse(t, 4.0, into, 0.4)
+        pose["heading"] = -HALF + 0.4 * math.sin(0.6 * t)
+        add_turn(pose, "Spine", pitch=0.8 * peck)
+        add_turn(pose, "Neck", pitch=0.4 * peck * max(0.0, math.sin(6 * t)))
+        arm(pose, "R", fwd=1.0 * peck, out=0.3, bend=0.4)
+        arm(pose, "L", fwd=0.6, out=0.2, bend=1.4)                   # clutching the Pan
+        if t > into:
+            k = pulse(t, into, 40, 0.3)
+            arm(pose, "R", fwd=0.4, out=1.9 * k, bend=0.2)
+            add_turn(pose, "Spine", pitch=-0.3 * k)
+        return pose
+
+    shot.actor(b, K.person(at=(0, 0, 0), extra=b_act, talk=talk("pursuit", "BUITRE")))
+    pan = make_pan()
+    pan.scale = (0.55,) * 3
+    K.mover(shot, pan, lambda t: bal_at(t) + V((0.45, 0.65, 1.15)), pitch=0.5)
+    rope_top = lambda t: bal_at(t) + V((-0.2, -0.78, 0.6))
+    rope_len = 3.2
+    rope = fs.Set()
+    rope.stick((0, 0, -rope_len), (0, 0, 0), 0.025, 0.025, (0.6, 0.45, 0.25, 1))
+    r_obj = rope.build("Rope")
+    K.mover(shot, r_obj, rope_top, roll=lambda t: 0.1 * math.sin(1.7 * t))
+    climb = lambda t: 0.25 + 0.65 * ramp(t, 3.0, into - 1.0) - 0.2 * pulse(t, 13.0, 15.0, 0.4)
+
+    def d_at(t):
+        hang = rope_top(t) + V((0, 0, -rope_len + rope_len * climb(t) - 1.25))
+        if t < into:
+            return hang
+        return hang.lerp(bal_at(t) + V((-0.3, -0.35, 0.95)), ramp(t, into, into + 1.2)) + V((0, 0, 0.8 * pulse(t, into, into + 1.2, 0.6)))
+
+    dog = make_dog()
+    shot.actor(dog, K.turkey_actor(at=(0, 0, 0), seed=0.4, talk=talk("pursuit", "DOG"),
+                                   extra=lambda pose, t: pose.update(at=d_at(t), heading=HALF - 0.3 + 0.25 * math.sin(2 * t) if t < into else HALF + 0.3) or
+                                   (f1.turkey_present(pose, 0.8 if t < into + 0.6 else 0.3) or pose),
+                                   look=lambda t: (0.0, 0.5 * (1 - ramp(t, into, into + 1.0)))))
+    s_at = lambda t: V((-30 + 4.25 * t, 0.8, 0.03 * abs(math.sin(9 * t))))
+    scooter = make_scooter()
+    K.mover(shot, scooter, s_at, 0.0)
+    ines, toro = make_ines(), make_toro()
+    for who, seat, name in ((ines, "driver", "INES"), (toro, "sidecar", "TORO")):
+        where, hd = K.riding(s_at, 0.0, SCOOTER_SEATS[seat])
+        lift = V((0, 0, 0.12 if seat == "driver" else -0.05))
+
+        def act(pose, t, w=where, who=who, lift=lift, seat=seat):
+            pose.update(at=w(t) - lift, heading=0.0)
+            if seat == "driver":
+                arm(pose, "R", fwd=1.2, bend=0.4)
+                arm(pose, "L", fwd=1.2, bend=0.4)
+            else:
+                point = pulse(t, 6.0, 10.0, 0.3) + pulse(t, 22.0, 26.0, 0.3)
+                arm(pose, "R", fwd=0.5 + 0.8 * point, out=0.3 + 0.9 * point, bend=0.2)
+                add_turn(pose, "Head", pitch=-0.5 * point)
+            return pose
+
+        shot.actor(who, K.person(at=(0, 0, 0), talk=talk("pursuit", name), extra=f2.seated(act)))
+    shot.camera(lambda t: bal_at(t) + V((-9.0, -14.0, -4.0)), lambda t: bal_at(t) + V((0, 0, -0.5)), lens=26)
+    shot.cut(4.0, 9.0, lambda t: bal_at(t) + V((2.4, -3.4, -2.8)), lambda t: d_at(t) + V((0, 0, 1.2)), lens=30)
+    shot.cut(9.0, 14.0, lambda t: s_at(t) + V((5.5, -4.5, 1.6)), lambda t: s_at(t) + V((0, 0, 1.1)), lens=30)
+    shot.cut(14.0, 19.0, lambda t: bal_at(t) + V((1.6, -2.6, 1.6)), lambda t: bal_at(t) + V((0, -0.4, 0.4)), lens=30)
+    shot.cut(19.0, 25.0, lambda t: s_at(t) + V((-7.0, -7.0, 2.5)), lambda t: s_at(t).lerp(bal_at(t), 0.4), lens=22)
+    shot.cut(25.0, 31.0, lambda t: bal_at(t) + V((3.0, -4.6, -0.6)), lambda t: bal_at(t) + V((-0.2, -0.4, 0.2)), lens=28)
+    shot.cut(31.0, 36.0, lambda t: bal_at(t) + V((10.0, -12.0, 1.0)), lambda t: bal_at(t) + V((30, 20, -6)), lens=24)
+    shot.label("SEVILLE", (150, 60, 34), 32.0, 36.0)
+
+
 # ================================================================= voices ==
 VOICE = {
     "cold_open": ("Seville, night", [
@@ -1522,6 +2069,40 @@ VOICE = {
         (8.6, "TORO", "He wants the Golden Paella Pan. Tomorrow, at noon."),
         (13.2, "DOG", "Then tomorrow, we go to a fiesta."),
         (16.2, "INES", "Ole."),
+    ]),
+    "stakeout": ("The old town, night", [
+        (0.4, "SFX", "Crickets. A distant guitar. Tiptoeing feet."),
+        (1.4, "NARRATOR", "That night, in the old town, two agents waited."),
+        (5.6, "INES", "*(whisper)* Here they come. Not a sound."),
+        (8.6, "DOG", "*(whisper)* I am a shadow."),
+        (12.0, "MAGPIE", "Psst. Have you got the key?"),
+        (14.6, "MAGPIE", "I've got the key. You've got the note."),
+        (17.2, "MAGPIE", "Big windmill. La Mancha. Don't lose it."),
+        (20.4, "DOG", "*(sneezing)* Ah... ah... CHOO!"),
+        (22.2, "MAGPIE", "Who's there?"),
+        (23.4, "INES", "*(a big cat growl)* Rrrrowr."),
+        (25.0, "MAGPIE", "Cat! Big cat! Run!"),
+        (29.0, "DOG", "They dropped something."),
+        (31.6, "DOG", "*(reading)* La Mancha. The big windmill."),
+        (33.8, "INES", "So that's his nest."),
+    ]),
+    "market": ("The market", [
+        (0.4, "SFX", "Market chatter. A guitar."),
+        (1.0, "NARRATOR", "Next morning. The market."),
+        (4.0, "TORO", "My friends! My cousin's stall. The best oranges in Seville."),
+        (8.6, "INES", "We came for gadgets, not oranges."),
+        (11.2, "TORO", "A fan. And inside, a radio."),
+        (14.2, "DOG", "*(into the fan)* Testing. Dog to fan."),
+        (16.8, "SFX", "Radio crackle."),
+        (17.2, "INES", "Loud and clear."),
+        (19.2, "TORO", "And for emergencies, this."),
+        (21.4, "DOG", "It's an orange."),
+        (22.8, "TORO", "It is a very hard orange."),
+        (25.8, "DOG", "OW! My foot!"),
+        (27.4, "TORO", "*(shrugging)* Very hard."),
+        (29.0, "INES", "*(fanning herself)* I like this fan."),
+        (31.6, "TORO", "Noon, at the plaza. Be ready."),
+        (34.0, "DOG", "I'll bring the orange."),
     ]),
     "fiesta": ("The fiesta", [
         (0.3, "SFX", "Crowd, trumpets, castanets."),
@@ -1559,6 +2140,25 @@ VOICE = {
         (9.6, "INES", "Only downhill. Hold on to your hat."),
         (13.0, "TORO", "*(squashed)* I am too old for scooters."),
     ]),
+    "roadblock": ("The roadblock", [
+        (0.3, "SFX", "Scooter. Brakes squeal."),
+        (1.2, "DOG", "Look out! Hay cart!"),
+        (3.4, "INES", "*(braking)* Hold on!"),
+        (5.6, "MAGPIE", "Halt! This is a toll road!"),
+        (8.2, "MAGPIE", "The toll is one golden pan. Oh wait, we have that."),
+        (12.0, "MAGPIE", "Hee hee! Turn around!"),
+        (13.4, "TORO", "Muchachos. I was a matador for thirty years."),
+        (19.0, "SFX", "Crash. Hay everywhere."),
+        (19.4, "MAGPIE", "Aaaah!"),
+        (21.0, "TORO", "*(dusting off)* I was also the bull."),
+        (23.0, "INES", "One magpie left, Dog."),
+        (24.6, "DOG", "Very... hard... orange!"),
+        (27.2, "SFX", "Bonk."),
+        (27.6, "MAGPIE", "*(dazed)* Ooh. Shiny stars."),
+        (30.0, "INES", "Nice throw."),
+        (31.6, "DOG", "Told you. I brought the orange."),
+        (34.0, "TORO", "To the windmills!"),
+    ]),
     "windmills": ("The windmills", [
         (0.4, "SFX", "Wind. Creaking sails."),
         (1.8, "TORO", "Windmills. I fought one once."),
@@ -1566,6 +2166,23 @@ VOICE = {
         (8.0, "TORO", "*(sadly)* The windmill."),
         (11.4, "INES", "Look. The big one. And a balloon."),
         (15.0, "DOG", "That's no windmill. That's a hideout."),
+    ]),
+    "picnic": ("Lunch on the ridge", [
+        (0.4, "SFX", "Wind. Birds. Sails creaking far away."),
+        (1.2, "NARRATOR", "Lunch. Even spies must eat."),
+        (3.8, "TORO", "Bocadillo? Ham, cheese, a little tomato."),
+        (7.0, "DOG", "Magpies loading a balloon. No vulture yet."),
+        (10.6, "INES", "*(quietly)* A balloon. I do not like balloons."),
+        (14.0, "DOG", "Why not?"),
+        (15.4, "INES", "I am afraid of heights. Do not tell anyone."),
+        (19.2, "TORO", "*(patting her shoulder)* Everyone is afraid of something."),
+        (22.6, "TORO", "Me, windmills."),
+        (24.0, "DOG", "Me, gravy."),
+        (25.4, "INES", "*(laughing)* Gravy?"),
+        (27.0, "DOG", "*(binoculars up)* Long story. Wait, look!"),
+        (29.8, "DOG", "There he is. The vulture."),
+        (32.0, "INES", "Then we go. Now."),
+        (34.0, "TORO", "*(standing)* Finish your bocadillo."),
     ]),
     "hideout": ("The hideout", [
         (0.4, "SFX", "Magpies chattering. Sails creaking."),
@@ -1587,6 +2204,24 @@ VOICE = {
         (13.4, "BUITRE", "Too late! Up, up and away!"),
         (18.4, "DOG", "*(grabbing the rope)* Not without me!"),
         (21.6, "INES", "Dog! Hang on!"),
+    ]),
+    "pursuit": ("Over La Mancha", [
+        (0.4, "SFX", "Wind. The burner roars. A scooter far below."),
+        (1.0, "NARRATOR", "The balloon drifted south, back toward Seville."),
+        (4.4, "BUITRE", "Get off my rope, turkey!"),
+        (7.0, "DOG", "Make me, buzzard!"),
+        (9.4, "TORO", "*(in the sidecar)* Faster, Ines!"),
+        (11.4, "INES", "This is the fastest it goes!"),
+        (13.0, "SFX", "The rope slips."),
+        (14.0, "DOG", "Whoa! Whoa!"),
+        (15.6, "BUITRE", "Peck, peck, peck!"),
+        (17.6, "DOG", "*(climbing)* Not... the... face!"),
+        (20.0, "INES", "The wind takes him to Seville. To the bell tower!"),
+        (24.0, "TORO", "Ines. The bell tower is very high."),
+        (26.8, "INES", "No time to be afraid."),
+        (29.2, "DOG", "*(tumbling into the basket)* Room for one more?"),
+        (31.4, "BUITRE", "*(groaning)* Oh, no."),
+        (33.0, "NARRATOR", "Next stop: Seville."),
     ]),
     "balloon": ("Over Seville", [
         (0.4, "SFX", "Wind. The burner roars."),
@@ -1659,4 +2294,18 @@ SOUND = [   # (shot, seconds into shot, effect, volume 0-1, length in seconds or
     ("medals", 19.0, "fireworks", 0.4, 4),
     ("stinger", 0.0, "guitar", 0.2, 16), ("stinger", 9.8, "flap", 0.5, 1.5), ("stinger", 11.0, "whoosh", 0.6, None),
     ("credits", 0.0, "castanets", 0.3, 24),
+    ("stakeout", 0.0, "crickets", 0.3, 36), ("stakeout", 0.0, "guitar", 0.1, 36), ("stakeout", 0.5, "steps", 0.15, 11),
+    ("stakeout", 20.4, "sniff", 0.4, 0.6), ("stakeout", 21.0, "whoosh", 0.5, None), ("stakeout", 25.0, "squawk", 0.6, None),
+    ("stakeout", 25.6, "squawk", 0.5, None), ("stakeout", 25.4, "steps", 0.35, 3), ("stakeout", 25.7, "flap", 0.3, 1.0),
+    ("market", 0.0, "crowd", 0.25, 36), ("market", 0.0, "guitar", 0.15, 36), ("market", 0.0, "steps", 0.2, 6),
+    ("market", 16.8, "radio_static", 0.4, 1.2), ("market", 25.4, "bonk", 0.7, None), ("market", 29.0, "castanets", 0.4, 4),
+    ("roadblock", 0.0, "scooter", 0.6, 5), ("roadblock", 3.4, "brakes", 0.6, None), ("roadblock", 0.0, "wind", 0.25, 36),
+    ("roadblock", 5.6, "squawk", 0.4, None), ("roadblock", 8.2, "squawk", 0.4, None), ("roadblock", 12.0, "squawk", 0.4, None),
+    ("roadblock", 16.8, "hooves", 0.6, 2.0), ("roadblock", 18.8, "crash", 0.8, None), ("roadblock", 19.2, "squawk", 0.6, None),
+    ("roadblock", 19.6, "squawk", 0.5, None), ("roadblock", 26.0, "whoosh", 0.5, None), ("roadblock", 27.2, "bonk", 0.7, None),
+    ("roadblock", 27.4, "sparkle", 0.3, 1.5), ("roadblock", 28.0, "thud", 0.4, None),
+    ("picnic", 0.0, "wind", 0.2, 36), ("picnic", 0.0, "birds", 0.2, 36), ("picnic", 4.0, "creak", 0.25, 3),
+    ("picnic", 18.0, "creak", 0.25, 3), ("picnic", 30.0, "squawk", 0.2, None),
+    ("pursuit", 0.0, "wind", 0.4, 36), ("pursuit", 0.4, "burner", 0.5, 2.5), ("pursuit", 0.0, "scooter", 0.3, 36),
+    ("pursuit", 13.0, "whoosh", 0.5, None), ("pursuit", 20.0, "burner", 0.4, 2.0), ("pursuit", 29.6, "thud", 0.5, None),
 ]

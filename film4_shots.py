@@ -435,7 +435,7 @@ def make_dog(gear=True):
 def arm(pose, side, fwd=0.0, out=0.0, bend=0.0):
     down = 1.25 if side == "R" else -1.3
     pose["UpperArm_" + side] = (fwd, 0, down * (1 - out))
-    pose["ForeArm_" + side] = (0, bend if side == "L" else -bend, 0)
+    pose["ForeArm_" + side] = (0, -bend if side == "L" else bend, 0)     # elbows bend forward (L: -yaw, R: +yaw)
 
 
 def talk(shot_name, who, scale=1.0):
@@ -456,7 +456,7 @@ def person(path=None, alive=True, **kw):
     each line. Every actor gets its own phase and tempo so nobody moves in unison. alive=False opts out."""
     inner = kw.pop("extra", None)
     if not alive or getattr(inner, "flying", False):
-        return K.person(path, extra=inner, **kw)
+        return K.person(path, extra=inner, alive=False, **kw)
     _LIFE[0] += 1
     rng = random.Random(_LIFE[0] * 7919)
     ph, rate, side0 = rng.uniform(0, 2 * PI), rng.uniform(0.8, 1.2), rng.randint(0, 1)
@@ -478,10 +478,10 @@ def person(path=None, alive=True, **kw):
                 ua, fa = pose.get("UpperArm_" + side, (0, 0, 0)), pose.get("ForeArm_" + side, (0, 0, 0))
                 s = 1 if side == "L" else -1
                 pose["UpperArm_" + side] = (ua[0] + 0.75 * g, ua[1], ua[2] * (1 - 0.3 * g))
-                pose["ForeArm_" + side] = (fa[0], fa[1] + s * 1.1 * g, fa[2])
+                pose["ForeArm_" + side] = (fa[0], fa[1] - s * 1.1 * g, fa[2])         # bend forward, never back
         return pose
 
-    return K.person(path, extra=act, **kw)
+    return K.person(path, extra=act, alive=False, **kw)       # this wrapper already adds the life layer
 
 
 def flying(at, heading, flap=3.2, extra=None):
@@ -2030,8 +2030,543 @@ def shot_credits(shot):
         shot.caption(b, 1.3 + 2.3 * i, 3.2 + 2.3 * i, y=0.2, size=0.06, colour=PAPER, keep=True)
 
 
+# ============================================================ new shots (9-minute cut) ==
+def make_binoculars(eagle):
+    """Field glasses on Baldwin's face, weighted to the head so they follow every glance."""
+    kit = tm.Parts()
+    head = {"Head": 1.0}
+    for side, _ in SIDES:
+        kit.limb((0.20, 0.055 * side, 1.63), (0.33, 0.055 * side, 1.63), 0.045, 0.05, BLACK, head)
+        kit.blob((0.335, 0.055 * side, 1.63), (0.01, 0.04, 0.04), GLASS, head)
+    kit.limb((0.25, -0.05, 1.63), (0.25, 0.05, 1.63), 0.015, 0.015, STEEL, head)
+    return kit.to_object("Binoculars", eagle, fs.paint_material())
+
+
+def make_broom():
+    s = fs.Set()
+    s.stick((0, 0, 0.05), (0, 0, 1.1), 0.02, 0.02, WOOD)
+    s.box((0, 0, 0.06), (0.08, 0.36, 0.12), (0.85, 0.7, 0.3, 1), taper=(1.0, 0.6))
+    return s.build("Broom")
+
+
+def make_bread():
+    s = fs.Set()
+    s.ball((0, 0, 0), (0.32, 0.2, 0.17), (0.80, 0.55, 0.25, 1))
+    for k in (-1, 0, 1):
+        s.box((0.12 * k, 0, 0.15), (0.04, 0.18, 0.03), (0.95, 0.85, 0.6, 1), 0.4)
+    return s.build("BreadBomb")
+
+
+def lob(a, b, t, t0, t1):
+    """A dropped object: from a at t0 to b at t1, speeding up as it falls."""
+    k = ramp(t, t0, t1)
+    p = a.lerp(b, k)
+    p.z = a.z + (b.z - a.z) * k * k
+    return p
+
+
+def ground_or_air(ground, air, switch, ease=0.3):
+    """Ground pose, then the flying one from `switch`, with the body pose cross-faded over `ease` seconds
+    (position and heading follow the flight from the switch) so legs and wings don't snap."""
+    def pose_at(t):
+        if t < switch:
+            return ground(t)
+        a = air(t)
+        k = ramp(t, switch, switch + ease)
+        if k >= 1.0:
+            return a
+        g = ground(switch)
+        out = fs.blend({k2: v for k2, v in g.items() if isinstance(v, tuple)}, {k2: v for k2, v in a.items() if isinstance(v, tuple)}, k)
+        return dict(a, **out)
+    return pose_at
+
+
+def shot_sweep(shot):
+    """Six a.m. on the empty lawn. Quackers checks every chair, Dog tests the microphone from behind a podium
+    taller than he is, Baldwin glasses the roof - where a 'pigeon' with a sign round its neck is taking notes."""
+    lawn_set()
+    s = fs.Set()
+    spots = [V((-6.3 + 12.6 * c / 7 + (0.35 if r % 2 else 0), 3.0 - 1.5 * r, 0)) for r in range(3) for c in range(8)]
+    add_chairs(s, spots)
+    s.build("Chairs")
+    K.mover(shot, make_car(), PARKED, 0.0)
+    for i, (x, y) in enumerate(((5.8, 6.4), (-3.0, 14.5))):                       # the day shift, already posted
+        shot.actor(fs.make_agent(), person(at=(x, y, 0), heading=-HALF + 0.4 * i))
+    # Quackers: along the aisle between rows one and two, a peek under every chair
+    chairs_x = [-6.3 + 12.6 * c / 7 for c in range(8)]
+    d_path = Path([(0, 8.0, 2.25, 0), (2.0, 7.2, 2.25, 0)] + [(2.0 + 2.2 * (7 - c) + 1.2, x, 2.25, 0) for c, x in reversed(list(enumerate(chairs_x)))]
+                  + [(22.0, -7.4, 2.25, 0), (26.0, -7.4, 0.75, 0), (34.0, 4.0, 0.75, 0)])
+
+    def d_act(pose, t):
+        peek = max([pulse(t, 2.0 + 2.2 * k + 0.2, 2.0 + 2.2 * k + 1.3, 0.25) for k in range(8)] + [pulse(t, 26.5 + 1.0 * k, 27.3 + 1.0 * k, 0.2) for k in range(7)])
+        add_turn(pose, "Spine", pitch=0.75 * peek)
+        add_turn(pose, "Neck", pitch=0.4 * peek)
+        thumbs = pulse(t, 31.0, 33.5, 0.3)
+        arm(pose, "R", fwd=0.6 * thumbs, out=1.4 * thumbs, bend=1.2 * thumbs)
+        return pose
+
+    duck = make_duck()
+    duck_disguise(duck)
+    shot.actor(duck, person(d_path, waddle=0.18, extra=d_act, talk=talk("sweep", "QUACKERS")))
+    # Dog behind the podium: only his head shows, so he hops to be seen
+    dog = make_dog()
+    spot = V((0, 8.95, 0.9))
+
+    def dog_act(pose, t):
+        hopping = pulse(t, 12.0, 16.5, 0.2)
+        pose["lift"] = 0.35 * abs(math.sin(5.5 * t)) * hopping
+        f1.turkey_present(pose, 0.8 * pulse(t, 22.5, 25.0, 0.3))
+        return pose
+
+    shot.actor(dog, K.turkey_actor(at=spot, heading=-HALF, extra=dog_act, talk=talk("sweep", "DOG"), seed=0.6,
+                                   look=lambda t: (0.4 * math.sin(0.5 * t) * (1 - pulse(t, 17, 30, 0.6)), 0.5 * pulse(t, 17, 30, 0.6))))
+    # Baldwin on the stage with field glasses
+    eagle = make_eagle()
+    make_binoculars(eagle)
+    e_at = V((3.6, 9.6, 0.9))
+
+    def e_act(pose, t):
+        up = 1 - pulse(t, 27.6, 31.0, 0.4)
+        for side in ("R", "L"):
+            arm(pose, side, fwd=1.45 * up, out=0.2 * up, bend=1.9 * up)
+        roof = pulse(t, 16.5, 28.0, 0.6)
+        add_turn(pose, "Head", yaw=(0.9 * math.sin(0.35 * t)) * (1 - roof), pitch=-0.3 * roof)
+        pose["heading"] = (-HALF + 0.9) * (1 - roof) + (HALF - 0.1) * roof
+        point = pulse(t, 28.0, 31.0, 0.3)
+        arm(pose, "L", fwd=1.5 * point, out=0.3 * point)
+        return pose
+
+    shot.actor(eagle, person(at=e_at, heading=-HALF + 0.9, extra=e_act, talk=talk("sweep", "BALDWIN")))
+    # The "pigeon": a goose behind the roof balustrade, a PIGEON sign round its neck
+    spy = make_geese(1)[0]
+    spy.scale = (0.6,) * 3
+    roof = V((6.0, 34.5, 12.5))
+    lift = lambda t: 0.75 * min(1.0, pulse(t, 3.0, 10.0, 0.5) + pulse(t, 16.0, 27.8, 0.5) + ramp(t, 27.6, 27.8))
+    sit = K.turkey_actor(at=roof, heading=-HALF, seed=0.9, talk=talk("sweep", "GOOSE"),
+                         look=lambda t: (0.5 * math.sin(0.8 * t), -0.3),
+                         extra=lambda pose, t: pose.update(at=roof + V((0, 0, lift(t) - 0.75)), tail_fold=1.0) or pose)
+    away = lambda t: roof + V((-2.0 * (t - 27.8), 9.0 * (t - 27.8), 2.4 * (t - 27.8) + 1.0))
+    fly = f2.flyer(away, lambda t: aim(away(t - 0.1), away(t + 0.1)), seed=0.4)
+    shot.actor(spy, ground_or_air(sit, fly, 27.8))
+    sign = text("PIGEON", (0, 0, 0), 0.22, INK)
+    board = fs.Set()
+    board.box((0, 0.02, 0.1), (0.9, 0.03, 0.38), PAPER)
+    card = board.build("PigeonCard")
+    sign_at = lambda t: roof + V((0, -0.55, lift(t) - 0.75 + 0.55)) if t < 27.8 else roof + V((0, -0.55, max(0.0, 0.55 - 6 * (t - 27.8) ** 2)))
+    K.mover(shot, sign, lambda t: sign_at(t) + V((-0.33, -0.03, 0.02)), 0.0, roll=lambda t: HALF - (0.0 if t < 27.8 else 1.2 * ramp(t, 27.8, 28.3)))
+    K.mover(shot, card, sign_at, 0.0, roll=lambda t: 0.0 if t < 27.8 else -1.2 * ramp(t, 27.8, 28.3))
+    shot.camera(lambda t: V((1.5 * math.sin(0.08 * t), -15 + 2.5 * ramp(t, 0, 6), 4.2)), (0, 14, 4.5), lens=26)
+    shot.cut(5.5, 12.0, lambda t: d_path.at(t) + V((1.6, -4.2, 1.3)), lambda t: d_path.at(t) + V((0, 0, 0.5)), lens=32)
+    shot.cut(12.0, 16.8, (0.4, 4.6, 1.7), (0, 8.6, 2.0), lens=38)
+    shot.cut(16.8, 19.6, (2.4, 12.4, 2.4), e_at + V((0, 0, 1.6)), lens=40)
+    shot.cut(19.6, 22.4, (3.8, 9.0, 2.6), roof + V((0, 0, 0.6)), lens=95)
+    shot.cut(22.4, 25.6, (1.4, 5.0, 1.6), spot + V((0, 0, 1.0)), lens=35)
+    shot.cut(25.6, 30.0, (4.6, 14.0, 4.0), lambda t: (roof if t < 27.8 else away(t)) + V((0, 0, 0.5)), lens=55)
+    shot.cut(30.0, 34.0, lambda t: d_path.at(t) + V((2.0, -4.6, 1.5)), lambda t: d_path.at(t) + V((0, 0, 0.6)), lens=30)
+    shot.label("A PIGEON", roof + V((0, 0, 1.6)), 20.0, 22.4, character=True)
+
+
+def shot_in_flight(shot):
+    """High over the highway: the geese haul the President north, Honk alongside. The President bargains,
+    loses, and quietly kicks off a shoe - which drops into the back seat of a convertible far below."""
+    road_set()
+    F = lambda t: V((-60 + 9 * t, 6.0, 26.0 + 0.6 * math.sin(0.5 * t)))
+    pres_at = lambda t: F(t) + V((0.2 * math.sin(1.1 * t), 0, -2.2 + 0.15 * math.sin(1.7 * t)))
+    pres = make_president()
+    drop = 24.0
+
+    def pres_act(pose, t):
+        kick = math.sin(4 * t) * (0.4 + 0.6 * pulse(t, 22.5, 24.5, 0.3))
+        for side in ("L", "R"):
+            arm(pose, side, fwd=0.3, out=1.75, bend=0.4)
+        pose["Thigh_L"] = (0.35 * kick, 0, 0)
+        pose["Thigh_R"] = (-0.35 * kick, 0, 0)
+        pose["at"] = pres_at(t)
+        plead = pulse(t, 4.5, 8.0, 0.4) + pulse(t, 13.0, 16.5, 0.4)
+        pose["heading"] = 0.0 - 0.9 * min(1.0, plead)
+        add_turn(pose, "Head", pitch=0.5 * pulse(t, 22.0, 26.0, 0.4))
+        return pose
+
+    shot.actor(pres, person(at=(0, 0, 0), extra=pres_act, talk=talk("in_flight", "PRESIDENT")))
+    geese = make_geese(10)
+    for i, g in enumerate(geese):
+        a = 2 * PI * i / len(geese)
+        off = V((0.9 * math.cos(a), 0.7 * math.sin(a), -0.4 + 0.3 * (i % 3)))
+        shot.actor(g, f2.flyer(lambda t, off=off, i=i: pres_at(t) + off + V((0, 0, 0.15 * math.sin(3 * t + i))), 0.0, seed=0.13 * i))
+    escorts = make_geese(6)
+    for i, g in enumerate(escorts):
+        k = i // 2 + 1
+        off = V((-2.2 * k, 2.0 * k * (1 if i % 2 else -1) + 0.0, 0.6 * k))
+        shot.actor(g, f2.flyer(lambda t, off=off, i=i: F(t) + off + V((0, 0, 0.3 * math.sin(1.4 * t + i))), 0.0, seed=0.31 * i))
+    case = make_briefcase()
+    K.mover(shot, case, lambda t: F(t) + V((-2.2, -2.0, 0.05 + 0.3 * math.sin(1.4 * t))))
+    honk = make_honk()
+    h_at = lambda t: F(t) + V((0.6 + 0.5 * math.sin(0.4 * t), -3.2, 0.2 + 0.3 * math.sin(0.9 * t)))
+
+    def h_extra(pose, t):
+        laugh = pulse(t, 17.5, 20.5, 0.3)
+        add_turn(pose, "Neck", pitch=0.4 * laugh * math.sin(14 * t))
+        add_turn(pose, "Head", yaw=0.9 * pulse(t, 5.0, 21.0, 0.6))
+        return pose
+
+    shot.actor(honk, person(at=(0, 0, 0), extra=flying(h_at, 0.0, flap=2.6, extra=h_extra), talk=talk("in_flight", "HONK")))
+    # The shoe
+    shoe = fs.Set()
+    shoe.ball((0, 0, 0), (0.16, 0.07, 0.06), BLACK)
+    shoe.box((-0.07, 0, -0.04), (0.08, 0.1, 0.04), BLACK)
+    shoe_obj = shoe.build("Loafer")
+    land = 26.4
+    car_at = lambda t: V((F(land).x + 1.5 + 21 * (t - land), -2.0, 0))
+    seat = lambda t: car_at(t) + V(CAR_SEATS["back"]) + V((0, 0.2, 0.25))
+    foot = lambda t: pres_at(t) + V((0.05, 0.11, 0.08))
+    shoe_at = lambda t: foot(t) if t < drop else (lob(foot(drop), seat(land), t, drop, land) if t < land else seat(t))
+    K.mover(shot, shoe_obj, shoe_at, 0.0, roll=lambda t: 0.0 if t < drop else 6.0 * ramp(t, drop, land))
+    car, eagle = car_ride(shot, car_at, 0.0)
+    e_at = lambda t: car_at(t) + V((-1.0 + math.sin(0.7 * t), 2.0, 4.0 + 0.4 * math.sin(1.2 * t)))
+    shot.actor(eagle, person(at=(0, 0, 0), extra=flying(e_at, 0.0, flap=3.6), talk=talk("in_flight", "BALDWIN")))
+    shot.smoke(lambda t: car_at(t) - V((2.6, 0, -0.1)), 24.0, 36.0)
+    shot.camera(lambda t: F(t) + V((6.0 - 0.3 * t, -17.0, 1.5)), lambda t: F(t) + V((0, 0, -0.8)), lens=30)
+    shot.cut(4.5, 9.0, lambda t: F(t) + V((3.2, -4.6, -1.6)), lambda t: pres_at(t) + V((0, 0, 1.1)), lens=32)
+    shot.cut(9.0, 13.0, lambda t: F(t) + V((4.0, -6.0, 0.9)), lambda t: h_at(t) + V((0, 0, 1.2)), lens=36)
+    shot.cut(13.0, 17.5, lambda t: F(t) + V((3.2, -4.6, -1.6)), lambda t: pres_at(t) + V((0, 0, 1.1)), lens=32)
+    shot.cut(17.5, 22.0, lambda t: F(t) + V((4.0, -6.0, 0.9)), lambda t: h_at(t) + V((0, 0, 1.2)), lens=36)
+    shot.cut(22.0, 24.4, lambda t: pres_at(t) + V((1.8, -2.4, -1.4)), lambda t: foot(t), lens=40)
+    shot.cut(24.4, 26.6, lambda t: foot(drop) + V((6.0, -9.0, -12.0)), shoe_at, lens=30)
+    shot.cut(26.6, 36.0, lambda t: car_at(t) + V((4.2, -3.6, 1.8)), lambda t: car_at(t) + V((-0.8, 0, 0.9)), lens=30)
+
+
+def shot_bread_bombs(shot):
+    """Honk's rear guard bombs the convertible with frozen bread rolls. Quackers swerves, Baldwin dives on the
+    geese and scatters them into the pines."""
+    road_set()
+    weave = lambda t: 1.4 * math.sin(1.3 * (t - 3.0)) * pulse(t, 3.0, 18.0, 1.0)
+    car_at = lambda t: V((-170 + 21 * t, -2.0 + weave(t), 0))
+    car_hd = lambda t: aim(car_at(t - 0.05), car_at(t + 0.05))
+    car, eagle = car_ride(shot, car_at, car_hd)
+    shot.smoke(lambda t: car_at(t) - V((2.6, 0, -0.1)), 0.0, 34.0)
+    hit = [19.4, 20.2, 21.0, 21.8]
+    geese = make_geese(4)
+    lead = lambda t, i: car_at(t) + V((14 + 2.5 * (i % 2), 3.2 * (i - 1.5), 9.0 + 0.6 * math.sin(1.5 * t + i)))
+    for i, g in enumerate(geese):
+        h = hit[i]
+        side = 1 if i % 2 else -1
+
+        def at(t, i=i, h=h, side=side):
+            if t < h:
+                return lead(t, i)
+            k = t - h
+            return lead(h, i) + V((12 * k, side * 9 * k, -3.0 * k * k))
+
+        def hd(t, i=i, h=h):
+            return 0.0 if t < h else 0.0 + 7.0 * (t - h)
+
+        shot.actor(g, f2.flyer(at, hd, seed=0.21 * i))
+        shot.poof(at(h + 1.6), h + 1.6, count=10, size=0.7, reach=2.0, colour=GOOSE_PALE)
+    drops = [4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0]
+    for n, d in enumerate(drops):
+        bread = make_bread()
+        side = 1 if n % 2 else -1
+        a = lead(d, n % 4)
+        b = car_at(d + 1.5) + V((1.5, side * 2.4, 0.15))
+        K.mover(shot, bread, lambda t, a=a, b=b, d=d: lob(a, b, t, d, d + 1.5) if d <= t < d + 1.5 else (V((0, 0, -60)) if t < d else b),
+                spin=lambda t, d=d: 9.0 * max(0.0, t - d))
+        shot.poof(b, d + 1.5, count=12, size=0.8, reach=2.4, colour=(0.9, 0.85, 0.7, 1))
+    e_at = lambda t: (car_at(t) + V((-3.0, 2.5, 6.0)) if t < 15.0 else
+                      (car_at(t) + V((-3.0, 2.5, 6.0))).lerp(lead(19.0, 1.5) + V((-1, 0, 2.5)), ramp(t, 15.0, 19.0)) if t < 19.0 else
+                      lead(t, 1.5) + V((-1 + 2 * math.sin(2 * t), 0, 2.5 - 0.5 * ramp(t, 19, 22))) if t < 23.0 else
+                      (lead(23.0, 1.5) + V((-1 + 2 * math.sin(46), 0, 2.0))).lerp(car_at(t) + V((-0.5, 2.6, 3.4)), ramp(t, 23.0, 26.0)))
+    shot.actor(eagle, person(at=(0, 0, 0), extra=flying(e_at, lambda t: aim(e_at(t - 0.1), e_at(t + 0.1)) if 14 < t < 26 else 0.0, flap=4.2),
+                               talk=talk("bread_bombs", "BALDWIN")))
+    shot.camera(lambda t: car_at(t) + V((7.0, -1.8, 0.7)), lambda t: car_at(t) + V((0, 0, 1.0)), lens=26)
+    shot.cut(3.0, 6.0, lambda t: car_at(t) + V((-2.8, 0.0, 2.0)), lambda t: lead(t, 1.5), lens=26)
+    shot.cut(6.0, 10.0, lambda t: car_at(t) + V((16.0, -9.0, 4.0)), lambda t: car_at(t) + V((0, 0, 1.0)), lens=30)
+    shot.cut(10.0, 14.0, lambda t: car_at(t) + V((-6.5, -2.4, 0.9)), lambda t: car_at(t) + V((6.0, 0, 1.6)), lens=26)
+    shot.cut(14.0, 19.0, lambda t: e_at(t) + V((-4.0, -2.0, 1.2)), lambda t: e_at(t) + V((3.0, 0, -0.5)), lens=30)
+    shot.cut(19.0, 23.5, lambda t: lead(19.0, 1.5) + V((-9.0, -12.0, 2.0)) + (car_at(t) - car_at(19.0)), lambda t: lead(t, 1.5), lens=34)
+    shot.cut(23.5, 34.0, lambda t: car_at(t) + V((5.2, -3.4, 1.8)), lambda t: car_at(t) + V((-0.5, 0, 1.3)), lens=30)
+
+
+def shot_sneak(shot):
+    """Goose Lake. A goose sentry on patrol. Quackers slips on the ice, slides to the sentry's feet and plays
+    decoy. It works. The team reaches the bushes and sees the HQ, the missile and the board."""
+    lake_set()
+    cover = fs.Set()
+    cover.ball((-4.3, -14.2, 0.5), (1.3, 0.7, 0.75), (0.45, 0.46, 0.5, 1))                    # the rock they hide behind
+    cover.ball((-4.3, -14.2, 1.0), (1.1, 0.6, 0.3), K.SNOW)
+    cover.ball((-0.2, -9.6, 0.015), (1.6, 1.0, 0.02), K.ICE)                                   # the icy patch
+    for k in range(6):
+        cover.stick((-6 + 2.4 * k, -7.0, 0), (-6 + 2.4 * k, -7.0, 0.9), 0.05, 0.05, WOOD)      # sentry fence posts
+    cover.build("Cover")
+    sentry = make_geese(1)[0]
+    sentry.scale = (0.55,) * 3
+    s_path = Path([(0, 6.0, -8.0, 0), (6.5, -5.5, -8.0, 0), (7.5, -5.5, -8.0, 0), (14.5, 3.4, -8.0, 0),
+                   (22.5, 3.4, -8.0, 0), (31.0, 15.0, -8.0, 0), (40, 15.0, -8.0, 0)])
+
+    def s_extra(pose, t):
+        pose["tail_fold"] = 1.0
+        if 15.0 <= t < 22.5:
+            pose["heading"] = PI * ramp(t, 15.0, 15.6) - PI * ramp(t, 22.0, 22.5)
+        return pose
+
+    shot.actor(sentry, K.turkey_actor(s_path, extra=s_extra, seed=0.8, talk=talk("sneak", "GOOSE"), startle=15.2,
+                                      look=lambda t: (0.6 * math.sin(0.9 * t) * (1 - pulse(t, 15.5, 22.0, 0.4)), -0.7 * pulse(t, 16.0, 21.5, 0.4))))
+    eagle, duck, dog = make_eagle(), make_duck(), make_dog()
+    duck_disguise(duck)
+    crouch_walk = lambda pose, t, a, b: add_turn(pose, "Spine", pitch=0.45 * pulse(t, a, b, 0.4))
+    e_path = Path([(0, -5.5, -19.0, 0), (5.5, -5.3, -15.4, 0), (26.0, -5.3, -15.4, 0), (27.2, -6.2, -14.0, 0), (29.5, -2.6, -6.2, 0), (31.5, -2.0, -1.5, 0), (40, -2.0, -1.5, 0)])
+    g_path = Path([(0, -3.6, -19.5, 0), (5.8, -3.4, -15.5, 0), (26.0, -3.4, -15.5, 0), (27.0, -2.6, -14.9, 0), (29.5, 2.4, -6.0, 0), (31.5, 1.6, -1.3, 0), (40, 1.6, -1.3, 0)])
+    q_path = Path([(0, -4.5, -20.0, 0), (6.0, -4.4, -15.5, 0), (11.8, -4.4, -15.5, 0), (12.4, -2.8, -15.2, 0), (13.0, -1.6, -11.6, 0),
+                   (13.5, -0.8, -10.0, 0), (15.0, 2.3, -8.0, 0), (26.5, 2.3, -8.0, 0), (28.5, 0.3, -3.2, 0), (29.8, 0.0, -1.3, 0), (40, 0.0, -1.3, 0)])
+
+    def e_act(pose, t):
+        crouch_walk(pose, t, 0.0, 33.0)
+        signal = pulse(t, 10.0, 12.0, 0.3)
+        arm(pose, "R", fwd=1.2 * signal, out=0.4 * signal, bend=0.3 * signal)
+        if 5.5 < t < 26.0:
+            pose["heading"] = HALF
+        cover_eyes = pulse(t, 13.5, 16.5, 0.3)
+        arm(pose, "L", fwd=1.2 * cover_eyes, out=0.4 * cover_eyes, bend=2.3 * cover_eyes)
+        if t > 31.5:
+            pose["heading"] = HALF
+            pose["at"] = V((-2.0, -1.5, -0.45 + 0.4 * ramp(t, 33.0, 34.0)))
+        return pose
+
+    shot.actor(eagle, person(e_path, extra=e_act, talk=talk("sneak", "BALDWIN")))
+
+    def q_act(pose, t):
+        if 13.0 < t < 15.6:                                                        # the slide: spinning, flailing
+            pose["heading"] = q_path.heading(t) + 4 * PI * ramp(t, 13.4, 15.2)
+            for side in ("R", "L"):
+                arm(pose, side, fwd=0.4, out=1.9 + 0.3 * math.sin(14 * t + (side == "L")), bend=0.3)
+        frozen = pulse(t, 15.4, 26.2, 0.15)
+        if frozen:                                                                 # a decoy duck: stiff as a board
+            pose["heading"] = 0.0
+            for side in ("R", "L"):
+                arm(pose, side, fwd=0.0, out=0.0, bend=0.0)
+            add_turn(pose, "Spine", pitch=-0.12 * frozen)
+            add_turn(pose, "Head", pitch=-0.15 * frozen)
+        if t < 11.8:
+            crouch_walk(pose, t, 0.0, 12.0)
+        if t > 29.8:
+            pose["heading"] = HALF
+            pose["at"] = V((0.0, -1.3, 0.25 + 0.15 * ramp(t, 33.2, 34.0)))
+        return pose
+
+    shot.actor(duck, person(q_path, waddle=0.15, extra=q_act, talk=talk("sneak", "QUACKERS")))
+
+    def g_extra(pose, t):
+        if 5.8 < t < 26.0:
+            pose["heading"] = HALF
+        if t > 31.5:
+            pose["heading"] = HALF
+            pose["at"] = V((1.6, -1.3, 0.25 + 0.25 * ramp(t, 33.4, 34.2)))
+        return pose
+
+    shot.actor(dog, K.turkey_actor(g_path, extra=g_extra, talk=talk("sneak", "DOG"), seed=0.3, tiptoe=True,
+                                   crouch=lambda t: 0.7 * (1 - ramp(t, 33.0, 34.0)),
+                                   look=lambda t: (0.0, 0.4 * pulse(t, 33.5, 38, 0.5))))
+    shot.poof(V((2.3, -8.0, 0.2)), 15.1, count=10, size=0.5, reach=1.5, colour=K.SNOW)
+    shot.camera((2.0, -11.0, 2.0), lambda t: V((-4.4, -19.5 + 0.7 * min(t, 6.0), 0.9)), lens=32)
+    shot.cut(6.0, 12.4, (-4.6, -17.6, 1.0), lambda t: s_path.at(t) + V((0, 0, 0.5)), lens=32)
+    shot.cut(12.4, 15.4, (5.5, -13.5, 1.6), lambda t: q_path.at(t) + V((0, 0, 0.7)), lens=28)
+    shot.cut(15.4, 21.0, (5.6, -10.8, 1.0), (2.8, -8.0, 0.7), lens=34)
+    shot.cut(21.0, 24.0, (2.6, -5.6, 0.8), (2.4, -8.0, 1.1), lens=40)
+    shot.cut(24.0, 26.0, (-4.4, -17.8, 1.4), (-4.3, -15.4, 1.0), lens=34)
+    shot.cut(26.0, 31.5, lambda t: g_path.at(t) + V((-5.0, -5.5, 2.2)), lambda t: g_path.at(t) + V((0, 0, 0.6)), lens=28)
+    shot.cut(31.5, 40.0, (4.5, -7.0, 1.8), (0.0, -1.3, 0.6), lens=30)
+    shot.label("GOOSE SENTRY", lambda t: s_path.at(min(t, 8.0)) + V((0, 0, 1.5)), 7.0, 10.0, character=True)
+
+
+def shot_homecoming(shot):
+    """The Duck Conservatory, reopened. The convertible rolls in, the President speaks from the back seat,
+    the ducklings mob Quackers, and Honk's squadron sweeps the paths under the eye of Officer Mapleton."""
+    R = conservatory_set()
+    car = make_car()
+    stop = V((-6.0, -16.0, 0))
+    car_at = lambda t: stop + V((0, -26 * (1 - ramp(t, 0.0, 5.0)) ** 2, 0))
+    car_hd = HALF
+    K.mover(shot, car, car_at, car_hd)
+    duck, dog, eagle, pres = make_duck(), make_dog(), make_eagle(), make_president()
+    duck_disguise(duck)
+    d_seat, _ = K.riding(car_at, car_hd, CAR_SEATS["driver"])
+    g_seat, _ = K.riding(car_at, car_hd, CAR_SEATS["shotgun"])
+    p_seat, _ = K.riding(car_at, car_hd, CAR_SEATS["back"])
+    # Quackers: hops out over the door at 8, waddles to the pond, then leads the parade
+    d_out, d_land = 8.0, V((-7.7, -15.6, 0))
+    d_path = Path([(0, -7.7, -15.6, 0), (8.6, -7.7, -15.6, 0), (10.5, -7.9, -12.6, 0), (14.0, -3.0, -7.2, 0), (22.0, -3.0, -7.2, 0),
+                   (27.0, 2.0, -7.0, 0), (32.0, 5.8, -4.5, 0), (38.0, 7.6, 0.5, 0)])
+
+    def d_act(pose, t):
+        if t < d_out + 0.6:
+            if t < d_out:
+                pose = fs.blend(pose, f2.seated()(dict(pose), t), 1.0)
+                pose["at"] = d_seat(t) - V((0, 0, 0.12))
+                pose["heading"] = HALF
+                wave = pulse(t, 5.0, 7.5, 0.3)
+                arm(pose, "R", fwd=0.4 * wave, out=1.6 * wave + 0.2 * math.sin(10 * t) * wave)
+            else:
+                pose["at"] = hop(d_seat(t), d_land, t, d_out, d_out + 0.6, 0.8)
+                for side in ("R", "L"):
+                    arm(pose, side, fwd=0.3, out=1.2, bend=0.2)
+            return pose
+        hug = pulse(t, 15.0, 19.0, 0.4)
+        for side in ("R", "L"):
+            arm(pose, side, fwd=0.9 * hug, out=1.0 * hug, bend=0.8 * hug)
+        return pose
+
+    shot.actor(duck, person(d_path, waddle=0.2, extra=d_act, talk=talk("homecoming", "QUACKERS")))
+    ducks = make_ducklings(6)
+    for i, d in enumerate(ducks):
+        a = 2 * PI * i / 6
+        home = V((3.0 * math.cos(a), 2.2 * math.sin(a), 0.02))
+        ring_at = V((-3.0 + 0.9 * math.cos(a), -7.2 + 0.9 * math.sin(a), 0))
+        follow = d_path.after(0.8 * (i + 1))
+        pts = [(0, *home.xy, 0.02), (10.0 + 0.2 * i, *home.xy, 0.02), (14.5 + 0.2 * i, *ring_at.xy, 0), (22.0 + 0.8 * (i + 1), *ring_at.xy, 0)]
+        pts += [(tt, *follow.at(tt).xy, 0) for tt in (24.0 + 0.8 * i, 28.0, 32.0, 36.0, 40.0) if tt > pts[-1][0]]
+        path = Path(pts)
+        shot.actor(d, K.turkey_actor(path, seed=0.2 * i, startle=10.0 + 0.1 * i,
+                                     extra=lambda pose, t, i=i: pose.update(lift=0.12 * abs(math.sin(8 * t + i)) * pulse(t, 14.5, 20.0, 0.3)) or pose))
+    # Dog: rides in, jumps out the far side, walks to the pond
+    g_out, g_land = 9.0, V((-4.3, -16.2, 0))
+    g_path = Path([(0, -4.3, -16.2, 0), (9.6, -4.3, -16.2, 0), (14.0, -4.6, -9.6, 0), (30.0, -4.6, -9.6, 0), (36.0, -1.0, -8.0, 0)])
+
+    def g_act(pose, t):
+        if t < g_out:
+            pose["at"] = g_seat(t) + V((0, 0, 0.05))
+            pose["heading"] = HALF
+        elif t < g_out + 0.6:
+            pose["at"] = hop(g_seat(t), g_land, t, g_out, g_out + 0.6, 0.9)
+        return pose
+
+    shot.actor(dog, K.turkey_actor(g_path, extra=g_act, talk=talk("homecoming", "DOG"), seed=0.5,
+                                   look=lambda t: (0.6 * pulse(t, 20, 27, 0.5), 0)))
+    # Baldwin: flies in over the dome and lands beside the car
+    land = V((-9.2, -13.0, 0))
+    e_fly = lambda t: V((18, -30, 14)).lerp(land, smoothstep(0.0, 1.0, ramp(t, 0.0, 6.5)))
+    e_path = Path([(0, *land.xy, 0), (16.0, *land.xy, 0), (21.0, -6.5, -9.8, 0), (40, -6.5, -9.8, 0)])
+    e_ground = person(e_path, talk=talk("homecoming", "BALDWIN"),
+                      extra=lambda pose, t: (pose.update(heading=0.3) if t > 21 else None) or arm(pose, "R", fwd=0.6 * pulse(t, 24, 27, 0.3), out=0.9 * pulse(t, 24, 27, 0.3), bend=2.2 * pulse(t, 24, 27, 0.3)) or pose)
+    e_air = person(at=(0, 0, 0), extra=flying(e_fly, lambda t: aim(e_fly(t - 0.1), e_fly(t + 0.1)), flap=3.4))
+    shot.actor(eagle, lambda t: e_air(t) if t < 6.5 else e_ground(t))
+    # The President: seated, then stands up in the back seat for his speech
+    def p_act(pose, t):
+        up = ramp(t, 6.0, 6.8)
+        sit = f2.seated()(dict(pose), t)
+        pose = fs.blend(pose, sit, 1 - up)
+        pose["at"] = p_seat(t) + V((0, 0, -0.1 + 0.05 * up))
+        pose["heading"] = HALF - 0.5 * up
+        g = math.sin(1.4 * t)
+        arm(pose, "R", fwd=(0.8 + 0.3 * g) * up, out=0.3 * up, bend=0.7 * up)
+        big = pulse(t, 9.5, 12.0, 0.3)
+        arm(pose, "L", fwd=0.4 * big, out=1.8 * big)
+        return pose
+
+    shot.actor(pres, person(at=(0, 0, 0), extra=p_act, talk=talk("homecoming", "PRESIDENT")))
+    # Honk's squadron, sweeping the paths round the dome; Officer Mapleton supervising
+    geese = make_geese(5)
+    for i, g in enumerate(geese):
+        a0 = -0.15 - 0.42 * i
+        pts = [(tt, 12.5 * math.cos(a0 + 0.035 * tt), 12.5 * math.sin(a0 + 0.035 * tt), 0) for tt in range(0, 41, 2)]
+        path = Path(pts)
+        shot.actor(g, f2.bird_actor(path, seed=0.3 * i, look=lambda t, i=i: (0, -0.4 - 0.2 * math.sin(3 * t + i))))
+        broom = make_broom()
+        K.mover(shot, broom, lambda t, path=path: path.at(t) + V((0.55 * math.cos(path.heading(t)), 0.55 * math.sin(path.heading(t)), 0)),
+                lambda t, path=path: path.heading(t), roll=lambda t, i=i: 0.35 * math.sin(5 * t + i), pitch=lambda t: -0.35)
+    moose = make_moose()
+
+    def m_act(pose, t):
+        for side in ("R", "L"):
+            arm(pose, side, fwd=0.9, out=0.25, bend=2.0)
+        point = pulse(t, 25.0, 27.5, 0.3)
+        arm(pose, "R", fwd=1.4 * point + 0.9 * (1 - point), out=0.3, bend=2.0 * (1 - point))
+        return pose
+
+    shot.actor(moose, person(at=(11.2, -11.0, 0), heading=PI * 0.75, extra=m_act, talk=talk("homecoming", "MOOSE")))
+    shot.poof(V((-2.0, -6.0, 2.5)), 12.0, count=16, size=0.5, reach=3.0, colour=YELLOW)
+    shot.camera(lambda t: V((0.0 - 1.0 * ramp(t, 0, 6), -31.0 + 3.0 * ramp(t, 0, 6), 3.0)), lambda t: car_at(t) + V((0, 0, 1.2)), lens=30)
+    shot.cut(6.0, 12.0, (-2.6, -12.2, 2.0), lambda t: p_seat(t) + V((0, 0, 1.4)), lens=34)
+    shot.cut(12.0, 20.0, (1.6, -9.8, 1.8), (-3.0, -7.4, 0.8), lens=30)
+    shot.cut(20.0, 24.0, (-1.5, -13.8, 1.3), (-4.6, -9.6, 1.0), lens=36)
+    shot.cut(24.0, 29.0, (4.0, -20.5, 2.0), (9.5, -10.5, 1.2), lens=32)
+    shot.cut(29.0, 38.0, lambda t: V((2.0 - 2.0 * ramp(t, 29, 38), -24.0 + 4.0 * ramp(t, 29, 38), 3.0 + 13.0 * ramp(t, 29, 38))), (1.0, -2.0, 2.0), lens=28)
+    shot.label("COMMUNITY SERVICE", (9.0, -8.6, 2.2), 24.5, 28.5, character=True)
+
+
 # ================================================================= voices ==
 VOICE = {
+    "sweep": ("The lawn at dawn, the security sweep", [
+        (0.4, "SFX", "Sprinklers ticking. Birdsong. A distant leaf blower."),
+        (0.8, "NARRATOR", "Six a.m. Three hours before the speech."),
+        (3.0, "BALDWIN", "Sweep the lawn. Every chair. Every bush."),
+        (6.4, "QUACKERS", "Chair one, clear! Chair two, clear! Chair three... also a chair."),
+        (12.3, "DOG", "*(hopping to see over the podium)* Testing. Testing. Is this thing on?"),
+        (15.6, "SFX", "Microphone feedback squeal."),
+        (17.2, "BALDWIN", "*(binoculars up)* Pigeon on the roof."),
+        (20.0, "QUACKERS", "That's a big pigeon."),
+        (22.6, "DOG", "*(waving)* Morning, pigeon!"),
+        (25.0, "GOOSE", "*(very badly)* Coo. Coo."),
+        (27.8, "SFX", "A loud honk. Wingbeats."),
+        (28.6, "BALDWIN", "Pigeons don't honk."),
+        (31.0, "QUACKERS", "Chair twenty-four. Clear!"),
+    ]),
+    "in_flight": ("Over the highway", [
+        (0.3, "SFX", "Wind roaring. Steady wingbeats. Honks keeping time."),
+        (1.0, "NARRATOR", "Meanwhile, at thirty thousand feet. Well, eighty."),
+        (4.8, "PRESIDENT", "Commander, let's talk. What if the geese got a pond too?"),
+        (9.4, "HONK", "Geese do not share ponds. Geese take ponds."),
+        (13.2, "PRESIDENT", "I could make you Minister of Breadcrumbs!"),
+        (17.0, "HONK", "*(tempted, then furious)* ...No! Ha! Honk! Ha-honk!"),
+        (22.2, "PRESIDENT", "*(muttering, wriggling a foot)* Then I'll leave a trail."),
+        (24.2, "SFX", "A shoe whistles down."),
+        (26.4, "SFX", "Thump on leather."),
+        (27.2, "QUACKERS", "*(swerving)* It's raining shoes!"),
+        (30.0, "DOG", "*(holding it up)* A presidential loafer. Size eleven."),
+        (33.4, "BALDWIN", "He's leaving us a trail. Good man."),
+    ]),
+    "bread_bombs": ("The bread bombs", [
+        (0.3, "SFX", "Engine. Wind. Honks overhead."),
+        (1.6, "DOG", "Geese at twelve o'clock. And they're dropping something."),
+        (5.0, "SFX", "Whistle. Thud. A burst of crumbs."),
+        (5.8, "QUACKERS", "Bread bombs! Hold on to your hats!"),
+        (9.4, "DOG", "Left! No, your other left!"),
+        (12.6, "QUACKERS", "*(swerving)* That's a baguette! They brought a baguette!"),
+        (15.2, "BALDWIN", "I have the sky. Keep driving."),
+        (19.0, "SFX", "An eagle screech. Honks scattering into the trees."),
+        (23.6, "BALDWIN", "*(landing on the back seat)* Bald eagle beats Canada goose. Every time."),
+        (28.2, "QUACKERS", "My whole life just flashed before my eyes. It was mostly ponds."),
+        (31.6, "DOG", "Border's just ahead. Everybody act normal."),
+    ]),
+    "sneak": ("The goose sentry", [
+        (0.3, "SFX", "Wind. Snow crunching softly. Distant honking."),
+        (1.2, "BALDWIN", "*(whisper)* One sentry. On my signal, we move."),
+        (7.6, "GOOSE", "*(patrolling, bored)* Honk. Hoonk. Hup, two, three, four."),
+        (10.4, "BALDWIN", "*(whisper)* Now!"),
+        (11.6, "QUACKERS", "*(whisper)* Going!"),
+        (13.0, "SFX", "Feet skid on ice. Spinning. Whee-oop."),
+        (14.0, "QUACKERS", "Whoa-whoa-whoa!"),
+        (15.2, "SFX", "A soft bump."),
+        (16.6, "GOOSE", "Hm? What's this?"),
+        (19.2, "GOOSE", "A wooden decoy duck. With a moustache. Very lifelike."),
+        (23.2, "GOOSE", "*(shrugging, wandering off)* Hup, two, three, four."),
+        (26.4, "QUACKERS", "*(not moving his beak)* Is he gone? I can't feel my feet."),
+        (29.6, "DOG", "*(whisper)* Bushes. Go."),
+        (33.4, "NARRATOR", "Goose Headquarters. Dead ahead."),
+        (35.6, "BALDWIN", "*(whisper)* And a missile. Of course there's a missile."),
+    ]),
+    "homecoming": ("The Conservatory reopens", [
+        (0.3, "SFX", "Birdsong. Car tyres on gravel. A brass band, far off."),
+        (1.0, "NARRATOR", "Two days later, the Duck Conservatory reopened."),
+        (6.8, "PRESIDENT", "*(standing in the back seat)* Ducks of America! Your pond is safe!"),
+        (10.4, "SFX", "Peeping. Cheering. Splashing."),
+        (12.0, "PRESIDENT", "And it's protected. Forever. I signed it on the car."),
+        (15.4, "QUACKERS", "*(mobbed by ducklings)* Hi, kids! Yes, it's a real moustache!"),
+        (20.4, "DOG", "What happened to Honk's squadron?"),
+        (23.0, "BALDWIN", "Community service. Six months of sweeping."),
+        (25.4, "MOOSE", "*(pointing)* You missed a spot. Sorry."),
+        (28.0, "GOOSE", "*(sweeping, grumpy)* Honk."),
+        (30.6, "NARRATOR", "As for the President, he had one more surprise."),
+        (34.0, "PRESIDENT", "*(off)* Agents! To the lawn! Bring your good suits!"),
+    ]),
     "cold_open": ("The Duck Conservatory, dawn", [
         (0.5, "SFX", "Birdsong. Gentle splashing. Ducklings peeping."),
         (1.2, "NARRATOR", "The Duck Conservatory. Home to two hundred very happy ducks."),
@@ -2167,6 +2702,26 @@ VOICE = {
 }
 
 SOUND = [   # (shot, seconds into shot, effect, volume 0-1, length in seconds or None)
+    ("sweep", 0.0, "birds", 0.3, 34), ("sweep", 15.6, "whistle", 0.4, 1.2), ("sweep", 27.8, "honk", 0.6, None),
+    ("sweep", 28.0, "flap", 0.5, 2), ("sweep", 2.0, "steps", 0.2, 16),
+    ("in_flight", 0.0, "wind", 0.5, 36), ("in_flight", 0.0, "flap", 0.3, 22), ("in_flight", 10.0, "honk", 0.3, None),
+    ("in_flight", 18.0, "honk", 0.5, None), ("in_flight", 18.6, "honk", 0.5, None), ("in_flight", 24.2, "whistle", 0.5, 2),
+    ("in_flight", 26.4, "thud", 0.6, None), ("in_flight", 24.0, "engine", 0.5, 12), ("in_flight", 27.0, "skid", 0.4, 1.5),
+    ("bread_bombs", 0.0, "engine", 0.5, 34), ("bread_bombs", 0.0, "wind", 0.3, 34), ("bread_bombs", 1.0, "honk", 0.4, None),
+    ("bread_bombs", 4.0, "whistle", 0.4, 1.5), ("bread_bombs", 5.5, "thud", 0.6, None), ("bread_bombs", 6.0, "whistle", 0.4, 1.5),
+    ("bread_bombs", 7.5, "splat", 0.6, None), ("bread_bombs", 8.0, "whistle", 0.4, 1.5), ("bread_bombs", 9.5, "thud", 0.6, None),
+    ("bread_bombs", 9.6, "skid", 0.5, 1.2), ("bread_bombs", 10.0, "whistle", 0.4, 1.5), ("bread_bombs", 11.5, "splat", 0.6, None),
+    ("bread_bombs", 12.0, "whistle", 0.4, 1.5), ("bread_bombs", 13.5, "thud", 0.6, None), ("bread_bombs", 14.0, "whistle", 0.4, 1.5),
+    ("bread_bombs", 15.5, "splat", 0.6, None), ("bread_bombs", 16.0, "whistle", 0.4, 1.5), ("bread_bombs", 17.5, "thud", 0.6, None),
+    ("bread_bombs", 19.0, "screech", 0.7, None), ("bread_bombs", 19.4, "honk", 0.6, None), ("bread_bombs", 20.2, "honk", 0.6, None),
+    ("bread_bombs", 21.0, "honk", 0.6, None), ("bread_bombs", 21.8, "honk", 0.6, None), ("bread_bombs", 22.0, "crash", 0.4, None),
+    ("sneak", 0.0, "wind", 0.3, 38), ("sneak", 0.5, "steps_snow", 0.25, 6), ("sneak", 7.0, "honk", 0.2, None),
+    ("sneak", 13.0, "slide", 0.6, 2.2), ("sneak", 15.2, "bonk", 0.5, None), ("sneak", 26.5, "steps_snow", 0.3, 5),
+    ("sneak", 33.0, "hum", 0.3, 5), ("sneak", 36.0, "tick", 0.3, 2),
+    ("homecoming", 0.0, "birds", 0.35, 38), ("homecoming", 0.0, "engine", 0.3, 5.5), ("homecoming", 5.0, "brakes", 0.4, None),
+    ("homecoming", 8.0, "boing", 0.4, None), ("homecoming", 9.0, "boing", 0.4, None), ("homecoming", 10.4, "peeps", 0.6, 6),
+    ("homecoming", 10.4, "cheer", 0.5, 3), ("homecoming", 12.0, "sparkle", 0.4, None), ("homecoming", 14.5, "splash", 0.4, None),
+    ("homecoming", 22.0, "honk", 0.3, None), ("homecoming", 28.0, "honk", 0.5, None), ("homecoming", 30.0, "peeps", 0.4, 6),
     ("cold_open", 0.0, "birds", 0.35, 24), ("cold_open", 0.5, "splash", 0.3, 6), ("cold_open", 3.0, "flap", 0.5, 6),
     ("cold_open", 9.2, "thud", 0.7, None), ("cold_open", 9.4, "click", 0.4, None), ("cold_open", 11.0, "thud", 0.4, None),
     ("cold_open", 13.5, "honk", 0.5, None), ("cold_open", 19.2, "honk", 0.6, None), ("cold_open", 20.4, "honk", 0.6, None),

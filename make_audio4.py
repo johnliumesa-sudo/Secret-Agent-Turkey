@@ -352,10 +352,12 @@ BEDS = [
     ("title", "title", lambda s: theme(s, 128, 1.0, bells=False), 0.5),
     ("meet", "incognito", lambda s: theme(s, 104, 0.3, lead=False, bells=False), 0.12),
     ("speech", "speech", lambda s: theme(s, 96, 0.15, lead=False, bells=False), 0.10),
-    ("kidnap", "road_north", lambda s: theme(s, 150, 1.0, bells=False), 0.30),
+    ("sweep", "sweep", lambda s: theme(s, 100, 0.2, lead=False, bells=False), 0.10),
+    ("kidnap", "bread_bombs", lambda s: theme(s, 150, 1.0, bells=False), 0.30),
     ("border", "border", lambda s: theme(s, 90, 0.15, lead=False, bells=False), 0.10),
     ("forest", "lair", lambda s: theme(s, 100, 0.25, lead=False, bells=False), 0.13),
     ("showdown", "missile", lambda s: theme(s, 152, 1.0, bells=False), 0.30),
+    ("homecoming", "homecoming", lambda s: theme(s, 112, 0.4, bells=False), 0.16),
     ("medals", "stinger", lambda s: theme(s, 120, 0.5, bells=False), 0.22),
     ("credits", "credits", lambda s: theme(s, 132, 1.0, bells=False), 0.5),
 ]

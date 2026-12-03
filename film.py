@@ -308,6 +308,21 @@ def startled(pose, t, when, hold=1.2):
     return pose
 
 
+def gait_phase(path, t, tiptoe=False, dt=1.0 / 96):
+    """Steps taken by time t: the integral of speed / stride. (distance / stride(speed) jumps whenever the
+    speed, and so the stride, changes - legs snapped to a new phase. Integrating keeps every step whole.)"""
+    cache = path.__dict__.setdefault("_gait", {})
+    table = cache.setdefault(tiptoe, [0.0])
+    n = int(max(0.0, t) / dt)
+    while len(table) <= n + 1:
+        k = len(table) - 1
+        v = path.speed((k + 0.5) * dt)
+        stride = 0.32 if tiptoe else 0.5 + 0.12 * min(v, 4.0)
+        table.append(table[-1] + v / stride * dt)
+    a = max(0.0, t) / dt - n
+    return table[n] * (1 - a) + table[n + 1] * a
+
+
 def turkey_actor(path=None, at=(0, 0, 0), heading=0.0, look=None, worry=None,
                  glance=None, tiptoe=False, asleep=None, extra=None, seed=0.0,
                  lids=None, talk=(), startle=None, crouch=None):
@@ -317,9 +332,8 @@ def turkey_actor(path=None, at=(0, 0, 0), heading=0.0, look=None, worry=None,
         pose = turkey_stand(t, seed)
         if path:
             speed = path.speed(t)
-            stride = 0.32 if tiptoe else 0.5 + 0.12 * min(speed, 4.0)
             amount = min(1.0, speed / 0.5) * (1.35 if tiptoe else 1.0)
-            turkey_gait(pose, path.distance(t) / stride, amount,
+            turkey_gait(pose, gait_phase(path, t, tiptoe), amount,
                         run=ramp(speed, 2.2, 3.4), t=t)
         if look:
             result = look(t)

@@ -3,7 +3,7 @@ Sound for SECRET AGENT TURKEY 5: THE PAELLA PROTOCOL.
 
     python make_audio5.py        (needs numpy; make_audio.py, film5.py and the ice_act*.py files in the same folder)
 
-writes audio/soundtrack5.wav (6 minutes, lined up with film5.py) and audio/sfx5/*.wav.
+writes audio/soundtrack5.wav (9 minutes, lined up with film5.py) and audio/sfx5/*.wav.
 Effects come from the SOUND tables in the act files; the music (a flamenco spy theme) is laid here.
 No voices: record those from voice_script5.md.
 """
@@ -480,8 +480,11 @@ BEDS = [
     ("cold_open", "cold_open", lambda s: flamenco(s, 92, 0.2, lead=False), 0.18),
     ("title", "title", lambda s: flamenco(s, 128, 1.0), 0.5),
     ("tapas", "briefing", lambda s: flamenco(s, 104, 0.25, lead=False), 0.10),
+    ("stakeout", "stakeout", lambda s: flamenco(s, 84, 0.15, lead=False), 0.10),
+    ("market", "market", lambda s: flamenco(s, 112, 0.4), 0.12),
     ("fiesta", "fiesta", lambda s: flamenco(s, 116, 0.5), 0.16),
     ("heist", "road", lambda s: flamenco(s, 150, 1.0), 0.28),
+    ("roadblock", "roadblock", lambda s: flamenco(s, 140, 0.8), 0.2),
     ("windmills", "hideout", lambda s: flamenco(s, 96, 0.25, lead=False), 0.12),
     ("ambush", "balloon", lambda s: flamenco(s, 152, 1.0), 0.28),
     ("return", "stinger", lambda s: flamenco(s, 120, 0.5), 0.2),

@@ -23,9 +23,9 @@ for act in sorted({s[2] for s in shots}):
     if os.path.isfile(os.path.join(HERE, act + ".py")):
         LINES.update(literal(os.path.join(HERE, act + ".py"), "VOICE"))
 
-SCENES = {"cold_open": "Scene 1 - The Golden Pan", "tapas": "Scene 2 - The team", "fiesta": "Scene 3 - The fiesta",
-          "bull_run": "Scene 4 - The bulls", "road": "Scene 5 - La Mancha", "ambush": "Scene 6 - The balloon",
-          "return": "Scene 7 - Home, medals, stinger and credits"}
+SCENES = {"cold_open": "Scene 1 - The Golden Pan", "tapas": "Scene 2 - The team", "stakeout": "Scene 3 - The clue", "fiesta": "Scene 4 - The fiesta",
+          "bull_run": "Scene 5 - The bulls", "road": "Scene 6 - La Mancha", "ambush": "Scene 7 - The balloon",
+          "return": "Scene 8 - Home, medals, stinger and credits"}
 VOICES = [
     ("NARRATOR", "Tells the story", "Calm documentary voice, completely serious."),
     ("DOG", "Our turkey, secret agent", "Whispery action hero. Confident, rarely right."),

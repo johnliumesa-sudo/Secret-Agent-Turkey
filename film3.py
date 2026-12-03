@@ -46,6 +46,9 @@ for _name in ("ice_act1", "ice_act2", "ice_act3", "ice_act4"):
         if error.name != _name:
             raise
 
+import models_lib                   # noqa: E402  real modelled characters (see models_lib_MAP.md)
+models_lib.install(K, *ACTS)
+
 # SHOTS-TABLE-START
 SHOTS = [  # (name, film seconds, builder, story window or None)
     ("cold_open", 20, "ice_act1", None),

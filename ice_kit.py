@@ -35,6 +35,14 @@ METAL, METAL_DARK, PLANK = f1.METAL, f1.METAL_DARK, f1.PLANK
 DUST, SMOKE, STEAM = f1.DUST, f1.SMOKE, f1.STEAM
 SIDES = cs.SIDES
 FPS = 24
+
+import joint_limits as JL          # noqa: E402  natural elbows, knees, heads; no twists or pops
+JL.install(tm)
+for _m in {id(m): m for m in (f1.tm, fs.tm, cs.tm, f2.tm)}.values():
+    JL.install(_m)
+JL.install_bake(fs)
+if getattr(f1, "fs", fs) is not fs:
+    JL.install_bake(f1.fs)
 smoothstep, mix = tm.smoothstep, tm.mix
 
 # ---------------------------------------------------------------- colours --
@@ -425,7 +433,82 @@ def make_dog(winter=True):
 
 # ----------------------------------------------------------------- acting --
 JAW_OPEN = 0.5
-def person(path=None, at=(0, 0, 0), heading=0.0, look=None, extra=None, arms=None, lean=0.0, talk=(), waddle=0.0):
+WALK_STRIDE = 1.0          # metres per full walk cycle (two steps) for a farmer-sized character
+
+
+def walk_pose(distance, speed=1.2):
+    """A walk cycle whose phase follows the distance travelled, so planted feet don't slide.
+    Knees and elbows bend forward only; the arms swing against the legs; the hips sway and bob."""
+    w = 2 * math.pi * distance / WALK_STRIDE
+    k = min(1.0, 0.6 + 0.25 * speed)                    # longer, livelier steps when faster
+    pose = {"lift": -0.012 * k - 0.018 * k * math.cos(2 * w),
+            "Hips": (-0.03 * k, 0.07 * k * math.sin(w), 0.03 * k * math.sin(w)),
+            "Spine": (0.02, -0.05 * k * math.sin(w), -0.02 * k * math.sin(w)),
+            "Chest": (0.0, -0.04 * k * math.sin(w), 0.0),
+            "Head": (0.02, 0.06 * k * math.sin(w), 0.0)}
+    for side, s in SIDES:
+        ph = w if s == "L" else w + math.pi
+        pose["Thigh_" + s] = (0.34 * k * math.sin(ph), 0, 0)
+        pose["Shin_" + s] = (-(0.08 + 0.75 * k * max(0.0, math.cos(ph)) ** 2), 0, 0)   # knee lifts the swinging foot
+        pose["Foot_" + s] = (0.22 * k * math.sin(ph) - 0.05, 0, 0)
+        down = -1.3 if s == "L" else 1.25
+        bend = -0.3 if s == "L" else 0.3
+        pose["UpperArm_" + s] = (-0.38 * k * math.sin(ph), 0, down)                        # opposite the leg
+        pose["ForeArm_" + s] = (0, bend * (1.2 + 0.6 * max(0.0, -math.sin(ph))), 0)
+    return pose
+
+
+_LIFE = [0]
+_ARMS_DOWN = {"UpperArm_L": (0, 0, -1.3), "UpperArm_R": (0, 0, 1.25)}
+
+
+def _idle_arms(pose):
+    """True when both arms hang at rest (so a talking gesture won't knock a held prop)."""
+    for bone, (p0, y0, r0) in _ARMS_DOWN.items():
+        p, y, r = pose.get(bone, (p0, y0, r0))
+        if abs(p - p0) > 0.15 or abs(y - y0) > 0.15 or abs(r - r0) > 0.2:
+            return False
+    return all(abs(pose.get("ForeArm_" + s, (0, 0, 0))[1]) < 0.5 for s in "LR")
+
+
+def life(path=None, heading=0.0, talk=()):
+    """An additive layer that keeps a character alive: breathing, a slow weight shift, glances, the
+    head leading into turns (anticipation), and nods and easy hand beats while talking. Every
+    character gets its own phase and tempo so nobody moves in unison."""
+    _LIFE[0] += 1
+    rng = random.Random(_LIFE[0] * 7919 + 17)
+    ph, rate, side0 = rng.uniform(0, 2 * math.pi), rng.uniform(0.8, 1.2), rng.randint(0, 1)
+
+    def layer(pose, t):
+        moving = path.speed(t) if path else 0.0
+        calm = 1.0 - ramp(moving, 0.3, 2.5)
+        add_turn(pose, "Chest", pitch=0.035 * math.sin(2.2 * rate * t + ph))                     # breathing
+        add_turn(pose, "Spine", roll=0.03 * calm * math.sin(0.55 * rate * t + ph))                # weight shift
+        add_turn(pose, "Hips", roll=-0.02 * calm * math.sin(0.55 * rate * t + ph))
+        add_turn(pose, "Head", yaw=0.14 * calm * math.sin(0.27 * rate * t + 2 * ph) ** 3,
+                 pitch=0.035 * math.sin(0.6 * t + ph))                                            # glances
+        if path:                                                                                  # look into turns
+            turn = wrap_angle(path.heading(t + 0.3) - path.heading(t))
+            add_turn(pose, "Head", yaw=max(-0.45, min(0.45, 1.2 * turn)))
+            add_turn(pose, "Neck", yaw=max(-0.2, min(0.2, 0.5 * turn)))
+        speak = max([pulse(t, a, b, 0.3) for a, b in talk] or [0.0])
+        if speak:
+            add_turn(pose, "Head", pitch=0.08 * speak * math.sin(4.7 * rate * t + ph))          # nods on the beat
+            add_turn(pose, "Chest", yaw=0.07 * speak * math.sin(1.1 * t + ph))
+            if moving < 0.2 and _idle_arms(pose):
+                beat = int((t + ph) / 1.9) + side0
+                for side in ("R", "L"):
+                    g = speak * (0.6 if (beat + (side == "L")) % 2 else 0.18) * (0.6 + 0.4 * math.sin(2.4 * t + ph))
+                    ua, fa = pose.get("UpperArm_" + side, (0, 0, 0)), pose.get("ForeArm_" + side, (0, 0, 0))
+                    bend = 1.1 * g if side == "R" else -1.1 * g                                    # elbows forward
+                    pose["UpperArm_" + side] = (ua[0] + 0.6 * g, ua[1], ua[2] * (1 - 0.25 * g))
+                    pose["ForeArm_" + side] = (fa[0], fa[1] + bend, fa[2])
+        return pose
+    return layer
+
+
+def person(path=None, at=(0, 0, 0), heading=0.0, look=None, extra=None, arms=None, lean=0.0, talk=(), waddle=0.0,
+           alive=True):
     """A bear, elf, penguin or Klaus: farmer_actor without the net-swatting arm. When moving, the arms
     pump like a runner's. arms(pose, t) can pose them; lean tips the body forward (a heavy bear);
     talk=[(start, end), ...] flaps the jaw; waddle rocks the body side to side with each step (penguins: 0.2)."""
@@ -442,11 +525,18 @@ def person(path=None, at=(0, 0, 0), heading=0.0, look=None, extra=None, arms=Non
             pose["UpperArm_L"] = (-0.9 * swing * k, 0, -1.3)
             pose["ForeArm_R"] = (0, 0.9 * k, 0)
             pose["ForeArm_L"] = (0, -0.9 * k, 0)
+        if path and speed > 0.05:                       # a real walk, its steps locked to the ground
+            wk = ramp(speed, 0.05, 0.35) * (1 - ramp(speed, 2.2, 3.4))
+            if wk > 0:
+                pose = blend(pose, walk_pose(path.distance(t), speed), wk)
         if lean:
             add_turn(pose, "Spine", pitch=lean)
         if arms:
             arms(pose, t)
-        return (extra(pose, t) or pose) if extra else pose
+        pose = (extra(pose, t) or pose) if extra else pose
+        pose = living(pose, t) if living else pose
+        return JL.share_turn(pose)
+    living = life(path, heading, talk) if alive and not getattr(extra, "flying", False) else None
     return farmer_actor(path, at=at, heading=heading, look=look, extra=act)
 
 

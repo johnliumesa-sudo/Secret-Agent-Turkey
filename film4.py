@@ -1,5 +1,5 @@
 """
-SECRET AGENT TURKEY 4: NOT SO SECRET SERVICE - a 6-minute sequel, for Blender 4.5+.
+SECRET AGENT TURKEY 4: NOT SO SECRET SERVICE - a 9-minute sequel, for Blender 4.5+.
 
 REQUIRES, in the same folder: ice_kit.py, film4_shots.py, film2.py, film.py,
 film_scenes.py, chase_scene.py and turkey_model.py.
@@ -46,27 +46,35 @@ for _name in ("film4_shots",):
         if error.name != _name:
             raise
 
+import models_lib                   # noqa: E402  real modelled characters (see models_lib_MAP.md)
+models_lib.install(K, *ACTS)
+
 # SHOTS-TABLE-START
 SHOTS = [  # (name, film seconds, builder, story window or None)
     ("cold_open", 24, "film4_shots", None),
     ("title", 6, "film4_shots", None),
     ("meet", 26, "film4_shots", None),
     ("incognito", 18, "film4_shots", None),
+    ("sweep", 34, "film4_shots", None),
     ("speech", 30, "film4_shots", None),
     ("kidnap", 26, "film4_shots", None),
     ("getaway", 12, "film4_shots", None),
     ("pursuit", 16, "film4_shots", None),
+    ("in_flight", 36, "film4_shots", None),
     ("road_north", 14, "film4_shots", None),
+    ("bread_bombs", 34, "film4_shots", None),
     ("border", 30, "film4_shots", None),
     ("forest", 16, "film4_shots", None),
+    ("sneak", 38, "film4_shots", None),
     ("lair", 32, "film4_shots", None),
     ("showdown", 30, "film4_shots", None),
     ("missile", 22, "film4_shots", None),
+    ("homecoming", 38, "film4_shots", None),
     ("medals", 24, "film4_shots", None),
     ("stinger", 12, "film4_shots", None),
     ("credits", 22, "film4_shots", None),
 ]
-assert sum(s[1] for s in SHOTS) == 360, "the film must add up to 6 minutes"
+assert sum(s[1] for s in SHOTS) == 540, "the film must add up to 9 minutes"
 # SHOTS-TABLE-END
 
 

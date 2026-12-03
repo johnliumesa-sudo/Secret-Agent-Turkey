@@ -34,6 +34,7 @@ VOICES = [
     ("PRESIDENT", "President Bigsby", "Booming speech voice, a bit pompous, warm."),
     ("HONK", "Commander Honk, Canada goose", "Raspy, grand, villainous. Laughs in honks."),
     ("MOOSE", "Officer Mapleton, moose border guard", "Slow, low, extremely polite."),
+    ("GOOSE", "Honk's goose foot soldiers", "Nasal, bored, not very bright."),
 ]
 clock = lambda s: f"{int(round(s)) // 60}:{int(round(s)) % 60:02d}"
 out, counts, number, start = [], collections.Counter(), 0, 0
@@ -54,7 +55,7 @@ for index, (name, secs, _) in enumerate(shots):
     start += secs
 known = {v[0] for v in VOICES}
 extra = sorted(v for v in counts if v not in known and v != "SFX")
-head = f"""# SECRET AGENT TURKEY 3: UNDERCOVER ON ICE - Voice Script
+head = f"""# SECRET AGENT TURKEY 4: NOT SO SECRET SERVICE - Voice Script
 
 Directed by Aaron Liu · Running time {total // 60}:{total % 60:02d} · {len(shots)} shots
 

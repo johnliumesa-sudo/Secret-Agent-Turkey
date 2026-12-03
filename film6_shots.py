@@ -11,7 +11,7 @@ goes dark, a sky battle on Jin's mechanical dragon kite, the moon comes back, sk
 
 import math, random
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import ice_kit as K
 V = Vector
 
@@ -479,7 +479,7 @@ def medal(who, at, w):
 def arm(pose, side, fwd=0.0, out=0.0, bend=0.0):
     down = 1.25 if side == "R" else -1.3
     pose["UpperArm_" + side] = (fwd, 0, down * (1 - out))
-    pose["ForeArm_" + side] = (0, bend if side == "L" else -bend, 0)
+    pose["ForeArm_" + side] = (0, -bend if side == "L" else bend, 0)     # elbows bend forward (L: -yaw, R: +yaw)
 
 
 def talk(shot_name, who, scale=1.0):
@@ -510,8 +510,8 @@ def flying(at, heading, flap=2.4, extra=None, spread=1.0):
 
 def crane_stance(pose, t, k=1.0, side="L"):
     """Kung-fu crane: one knee up, wings spread."""
-    pose["Thigh_" + side] = (-1.3 * k, 0, 0)
-    pose["Shin_" + side] = (1.7 * k, 0, 0)
+    pose["Thigh_" + side] = (1.3 * k, 0, 0)          # knee raised in front
+    pose["Shin_" + side] = (-1.7 * k, 0, 0)          # foot tucked back under it (knees bend one way)
     arm(pose, "L", out=1.0 * k, fwd=0.2 * k)
     arm(pose, "R", out=1.0 * k, fwd=0.2 * k)
     add_turn(pose, "Head", pitch=-0.1 * k)
@@ -567,7 +567,7 @@ def lanterns(points, name="Lanterns", r=0.32, lit=True):
 
 
 # ================================================================== sets ==
-def great_wall_set():
+def great_wall_set(light=None):
     """The Great Wall: a walkway at z=3 along X, crenellated parapets, a watchtower, green hills."""
     s = fs.Set()
     fs.add_ground(s, HILL)
@@ -601,7 +601,7 @@ def great_wall_set():
         s.stick((x, y, 0), (x, y, 2.0), 0.15, 0.12, WOOD)
         s.ball((x, y, 2.8), (1.4, 1.4, 1.2), (0.16, 0.40, 0.14, 1))
     s.build("GreatWall")
-    day_light()
+    (light or day_light)()
 
 
 def dumpling_set():
@@ -931,7 +931,7 @@ def shot_cold_open(shot):
         point = pulse(t, 13.0, 19.0, 0.4)
         arm(pose, "R", fwd=1.2 + 0.4 * point, out=0.3, bend=0.4 * (1 - point))
         fanning = 1 - point
-        pose["ForeArm_R"] = (0, -0.6 * fanning - 0.25 * fanning * math.sin(5 * t), 0)
+        pose["ForeArm_R"] = (0, 0.6 * fanning + 0.25 * fanning * math.sin(5 * t), 0)
         add_turn(pose, "Head", pitch=-0.35 * point)
         laugh = pulse(t, 20.0, 23.5, 0.3)
         add_turn(pose, "Chest", pitch=-0.25 * laugh * (0.5 + 0.5 * math.sin(14 * t)))
@@ -1363,14 +1363,15 @@ def shot_kite(shot):
     where, hd = K.riding(k_at, 0.0, KITE_DECK)
 
     def j_act(pose, t):
-        pose["at"] = where(t) + (V((0, 0, -40)) * 0 if t < 22 else V((0, 0, 0)))
-        pose["heading"] = 0.0 if t < 8 else PI
+        h = 0.0 if t < 8 else PI
+        pose["at"] = V(k_at(t)) + Matrix.Rotation(k_roll(t), 3, "X") @ V(KITE_DECK)    # rides the rolling deck
+        pose["heading"] = h
+        pose["roll"] = k_roll(t) if h == 0.0 else -k_roll(t)                            # whole body rolls with the kite
         arm(pose, "R", fwd=1.2 + 0.4 * pulse(t, 9, 12, 0.3), bend=0.4)
         grab = pulse(t, 15.2, 18.0, 0.3)
         arm(pose, "L", fwd=1.2 * grab, out=0.8 * ramp(t, 22, 23))
         if t > 22:
             arm(pose, "R", out=1.0)
-            add_turn(pose, "Hips", roll=k_roll(t))
         return pose
 
     shot.actor(jin, K.person(at=(0, 0, 0), extra=j_act, talk=talk("kite", "JIN")))
@@ -1447,22 +1448,27 @@ def shot_medals(shot):
     market_set()
     rabbits = make_rabbits(8)
     for i, r in enumerate(rabbits):
-        spot = V((-9 + 2.0 * i + (4.0 if i >= 4 else 0), -1.2 + 0.5 * (i % 2), 0))
+        spot = V((-9 + 2.4 * i + (4.0 if i >= 4 else 0), 4.6 + 0.5 * (i % 2), 0))
         shot.actor(r, K.person(at=spot, heading=HALF, extra=lambda pose, t, i=i: arm(pose, "R", fwd=0.3, out=1.8 + 0.2 * math.sin(8 * t + i), bend=0.3) or pose))
     bao = make_bao()
-    b_path = Path([(0, -3.4, 2.0, 0), (4, -3.4, 2.0, 0), (5.5, -0.9, 2.1, 0), (9.5, -0.9, 2.1, 0), (11, 1.1, 2.1, 0), (15.5, 1.1, 2.1, 0), (17, 2.9, 2.1, 0), (40, 2.9, 2.1, 0)])
+    b_path = Path([(0, -5.6, 1.2, 0), (4, -5.6, 1.2, 0), (5.5, -4.2, 1.9, 0), (9.5, -4.2, 1.9, 0), (11, -1.2, 1.9, 0), (15.5, -1.2, 1.9, 0),
+                   (17, 1.8, 1.9, 0), (19.5, 1.8, 1.9, 0), (22.5, -4.6, 1.0, 0), (40, -4.6, 1.0, 0)])
 
     def b_act(pose, t):
         pin = pulse(t, 6.0, 7.5, 0.3) + pulse(t, 11.5, 13.0, 0.3) + pulse(t, 17.0, 18.5, 0.3)
         arm(pose, "R", fwd=1.2 * pin, bend=0.6 * pin)
-        if t > 5.5:
-            pose["heading"] = HALF
+        if 5.5 < t < 19.5:
+            pose["heading"] = 0.35
+        elif t >= 22.5:
+            pose["heading"] = -HALF + 0.6
+            wag = pulse(t, 24.4, 27.0, 0.3)
+            arm(pose, "R", fwd=1.3 * wag, out=0.3, bend=0.5 + 0.4 * math.sin(9 * t) * wag)
         return pose
 
     shot.actor(bao, K.person(b_path, extra=b_act, talk=talk("medals", "BAO")))
     hong, mei, dog = make_hong(), make_mei(), make_dog()
-    for who, x, w, at, when in ((hong, -1.8, {"Chest": 1.0}, (0.20, 0, 1.24), 6.8), (mei, 0.2, {"Spine": 1.0}, (0.21, 0, 1.0), 12.3),
-                                (dog, 2.0, {"Body": 1.0}, (0.48, 0, 0.98), 17.8)):
+    for who, x, w, at, when in ((hong, -3.0, {"Chest": 1.0}, (0.20, 0, 1.24), 6.8), (mei, 0.0, {"Spine": 1.0}, (0.21, 0, 1.0), 12.3),
+                                (dog, 3.0, {"Body": 1.0}, (0.48, 0, 0.98), 17.8)):
         K.show(shot, medal(who, at, w), when)
         spot = V((x, 2.4, 0))
         if who is dog:
@@ -1486,11 +1492,12 @@ def shot_medals(shot):
             a0, a1 = 2 * PI * k / 24, 2 * PI * (k + 1) / 24
             ropes.stick((8.0 + 2.0 * math.cos(a0), 2.0 + 0.8 * math.sin(a0), z), (8.0 + 2.0 * math.cos(a1), 2.0 + 0.8 * math.sin(a1), z), 0.03, 0.03, (0.75, 0.62, 0.4, 1))
     ropes.build("Ropes")
-    shot.camera(lambda t: V((0.6 * math.sin(0.1 * t), -3.6 + 0.6 * ramp(t, 0, 24), 2.0)), (0.5, 2.0, 1.3), lens=28)
-    shot.cut(6.0, 9.0, (-3.4, -0.2, 1.9), (-1.5, 2.0, 1.8), lens=36)
-    shot.cut(11.5, 14.5, (-1.4, -0.2, 1.3), (0.5, 2.0, 1.1), lens=36)
-    shot.cut(17.0, 20.5, (0.4, -0.2, 1.3), (2.3, 2.0, 1.0), lens=36)
-    shot.cut(20.5, 24.0, (4.5, -3.0, 1.8), (7.5, 2.0, 1.1), lens=32)
+    shot.camera(lambda t: V((0.6 * math.sin(0.1 * t), -4.6 + 0.6 * ramp(t, 0, 24), 2.0)), (0.5, 2.0, 1.3), lens=26)
+    shot.cut(6.0, 9.0, (-2.6, -1.2, 1.9), (-3.4, 2.2, 1.7), lens=34)
+    shot.cut(11.5, 14.5, (0.4, -1.2, 1.3), (-0.4, 2.2, 1.1), lens=34)
+    shot.cut(17.0, 20.5, (3.4, -1.2, 1.3), (2.6, 2.2, 1.0), lens=34)
+    shot.cut(20.5, 24.4, (4.5, -3.0, 1.8), (7.5, 2.0, 1.1), lens=32)
+    shot.cut(24.4, 28.0, (-2.0, -3.2, 1.8), (-3.6, 1.4, 1.4), lens=32)
     shot.poof(V((0, 3, 4)), 20.0, count=16, size=0.5, reach=4.0, colour=YELLOW)
 
 
@@ -1498,21 +1505,23 @@ def shot_stinger(shot):
     """The dumpling shop after hours. Jin and the weasels, in aprons, fold dumplings under Bao's eye."""
     dumpling_set()
     bao, jin = make_bao(), make_jin()
-    shot.actor(bao, K.person(at=(-2.4, 2.4, 0), heading=0.3, talk=talk("stinger", "BAO"),
+    shot.actor(bao, K.person(at=(-3.0, 1.9, 0), heading=0.35, talk=talk("stinger", "BAO"),
                              extra=lambda pose, t: arm(pose, "L", fwd=0.5, out=0.3, bend=1.6) or arm(pose, "R", fwd=0.5, out=0.3, bend=1.6) or pose))
     shot.actor(jin, K.person(at=(0.0, 4.3, 0), heading=-HALF, talk=talk("stinger", "JIN"),
                              extra=lambda pose, t: arm(pose, "R", fwd=1.1, bend=0.8 + 0.3 * math.sin(6 * t)) or arm(pose, "L", fwd=1.1, bend=0.8 + 0.3 * math.sin(6 * t + 1)) or pose))
     weasels = make_weasels(2)
     for i, w in enumerate(weasels):
-        shot.actor(w, K.person(at=(-1.4 + 2.8 * i, 3.9, 0), heading=-HALF + (0.5 if i == 0 else -0.5),
-                               extra=lambda pose, t, i=i: arm(pose, "R", fwd=1.1, bend=0.9 + 0.3 * math.sin(7 * t + i)) or pose))
+        shot.actor(w, K.person(at=(-1.5 + 3.0 * i, 2.75, 0), heading=-HALF + (0.7 if i == 0 else -0.7), talk=talk("stinger", "WEASEL") if i == 1 else (),
+                               extra=lambda pose, t, i=i: arm(pose, "R", fwd=1.1, bend=0.9 + 0.3 * math.sin(7 * t + i)) or
+                               arm(pose, "L", fwd=0.9, bend=0.9 + 0.3 * math.sin(7 * t + i + 1)) or pose))
     aprons = tm.Parts()
     for who in [jin] + weasels:
         kit = tm.Parts()
         kit.blob((0.20, 0, 1.0), (0.04, 0.17, 0.25), PAPER, {"Spine": 1.0})
         kit.to_object("Apron", who, fs.paint_material())
-    shot.camera(lambda t: V((0.2, -1.6 + 0.4 * ramp(t, 0, 12), 1.9)), (0, 3.6, 1.2), lens=30)
+    shot.camera(lambda t: V((0.2, -2.2 + 0.5 * ramp(t, 0, 18), 1.7)), (0, 3.4, 1.0), lens=28)
     shot.cut(6.0, 10.0, (0.2, 2.0, 1.6), (0.0, 4.3, 1.5), lens=38)
+    shot.cut(10.6, 13.0, (1.0, 0.9, 1.0), (1.5, 2.75, 0.85), lens=36)
 
 
 def shot_credits(shot):
@@ -1523,15 +1532,660 @@ def shot_credits(shot):
                                  extra=lambda pose, t, x=x: arm(pose, "R", fwd=0.4, out=1.3 + 0.25 * math.sin(4 * t + x)) or pose))
     shot.actor(dog, K.turkey_actor(at=(0.6, 1.5, 0), heading=-HALF, extra=lambda pose, t: pose.update(lift=0.2 * abs(math.sin(3 * t))) or pose))
     shot.camera(lambda t: V((0, -3.4, 1.7 + 0.04 * t)), (0, 1.5, 1.5), lens=30)
-    for i in range(8):
-        shot.poof(V((-6 + 12 * (i % 2), 6 + i, 8 + (i % 3))), 2.0 + 2.6 * i, count=14, size=0.8, reach=5.0,
+    for i in range(10):
+        shot.poof(V((-6 + 12 * (i % 2), 6 + i, 8 + (i % 3))), 2.0 + 2.7 * i, count=14, size=0.8, reach=5.0,
                   colour=(RED, YELLOW, (0.3, 0.9, 1.0, 1), (1, 0.4, 0.9, 1))[i % 4])
     lines = [("SECRET AGENT TURKEY 6", "ENTER THE DRAGON KITE"), ("Directed by", f1.DIRECTOR), ("Dog", "as himself"),
              ("Master Hong", "a red-crowned crane"), ("Mei", "a red panda, and her gadgets"), ("Grandma Bao", "dumplings and secrets"),
-             ("Madame Jin", "a golden pheasant"), ("The Shadow Weasels", "now washing up"), ("The moon", "as itself.  THE END")]
+             ("Madame Jin", "a golden pheasant"), ("The Shadow Weasels", "now washing up"), ("The giant steamer", "itself"), ("The moon", "as itself.  THE END")]
     for i, (a, b) in enumerate(lines):
-        shot.caption(a, 1 + 2.5 * i, 3.4 + 2.5 * i, y=0.32, size=0.08, colour=YELLOW, keep=True)
-        shot.caption(b, 1.3 + 2.5 * i, 3.4 + 2.5 * i, y=0.2, size=0.06, colour=PAPER, keep=True)
+        shot.caption(a, 1 + 2.85 * i, 3.6 + 2.85 * i, y=0.32, size=0.08, colour=YELLOW, keep=True)
+        shot.caption(b, 1.3 + 2.85 * i, 3.6 + 2.85 * i, y=0.2, size=0.06, colour=PAPER, keep=True)
+
+
+# ============================================================ new sets ==
+def workshop_set():
+    """Mei's gadget workshop behind the dumpling shop: a workbench, a pegboard of tools, shelves of gadgets,
+    a chalkboard of plans, a big brass gear, a stool for Mei and a side door Bao comes in by."""
+    s = fs.Set()
+    s.box((0, 3, -0.05), (11, 9, 0.1), WOOD_DARK)
+    s.box((0, 7.1, 1.8), (10, 0.2, 3.6), (0.55, 0.42, 0.30, 1))
+    s.box((-5.1, 3, 1.8), (0.2, 9, 3.6), (0.55, 0.42, 0.30, 1))
+    s.box((5.1, 3, 1.8), (0.2, 9, 3.6), (0.55, 0.42, 0.30, 1))
+    s.box((0, 3, 3.65), (10.4, 9, 0.1), WOOD_DARK)
+    for x in (-3, 0, 3):
+        s.box((x, 3, 3.55), (0.22, 9, 0.18), WOOD)
+    s.box((4.99, 3.4, 1.1), (0.05, 1.3, 2.2), (0.12, 0.08, 0.05, 1))      # side door
+    s.box((0, 3.0, 0.40), (3.6, 1.2, 0.8), WOOD)                         # workbench
+    s.box((0, 3.0, 0.83), (3.9, 1.35, 0.06), WOOD_DARK)
+    s.stick((0, 3.95, 0), (0, 3.95, 0.45), 0.26, 0.24, WOOD)            # Mei's stool
+    s.stick((1.15, 2.85, 0.86), (1.45, 2.85, 1.25), 0.09, 0.09, RED)     # the firecracker launcher
+    s.stick((1.15, 2.85, 0.86), (1.0, 2.85, 0.86), 0.05, 0.05, STEEL)
+    s.stick((-1.2, 3.0, 0.86), (-1.2, 3.0, 1.30), 0.03, 0.03, STEEL)     # a spare rotor pack on a stand
+    s.box((-1.2, 3.0, 1.10), (0.36, 0.26, 0.40), RED, taper=(0.85, 1.0))
+    for a in (0.3, 0.3 + HALF):
+        s.box((-1.2, 3.0, 1.33), (0.95 * abs(math.cos(a)) + 0.06, 0.95 * abs(math.sin(a)) + 0.06, 0.02), STEEL_DARK)
+    s.box((-0.35, 2.65, 0.98), (0.45, 0.3, 0.24), BAMBOO)                # the lunchbox
+    s.box((-0.35, 2.65, 1.11), (0.47, 0.32, 0.03), RED)
+    for k in range(4):                                                   # wires and coils
+        s.stick((0.2 + 0.15 * k, 3.3, 0.86), (0.25 + 0.15 * k, 3.5, 0.95), 0.02, 0.02, (0.2, 0.5, 0.9, 1) if k % 2 else RED)
+    s.box((0, 7.0, 2.0), (4.6, 0.05, 1.6), (0.80, 0.66, 0.45, 1))       # pegboard
+    for k in range(7):
+        x = -1.9 + 0.62 * k
+        s.stick((x, 6.95, 2.5), (x, 6.95, 1.7 + 0.1 * (k % 3)), 0.04, 0.04, STEEL)
+        s.ball((x, 6.93, 2.5), (0.09, 0.03, 0.09), STEEL_DARK)
+    for z in (1.0, 1.8, 2.6):                                            # shelves of gadgets
+        s.box((3.9, 6.6, z), (1.8, 0.7, 0.06), WOOD)
+        for k in range(3):
+            colour = (JADE, RED, GOLD, (0.2, 0.5, 0.9, 1))[(k + int(z * 2)) % 4]
+            s.ball((3.3 + 0.6 * k, 6.6, z + 0.18), (0.16, 0.16, 0.16), colour)
+    s.box((-5.0, 3.2, 2.0), (0.05, 3.0, 1.5), (0.10, 0.22, 0.16, 1))    # chalkboard
+    s.box((-4.98, 3.2, 2.0), (0.05, 3.1, 1.6), WOOD)
+    for k in range(5):
+        s.stick((-4.96, 2.1 + 0.5 * k, 1.6 + 0.12 * (k % 2)), (-4.96, 2.3 + 0.5 * k, 2.3 - 0.1 * k), 0.012, 0.012, PAPER)
+    s.ball((-4.96, 3.9, 2.4), (0.02, 0.35, 0.35), PAPER)
+    s.stick((2.4, 7.0, 2.6), (2.4, 6.9, 2.6), 0.6, 0.6, GOLD)            # big brass gear
+    for k in range(10):
+        a = 2 * PI * k / 10
+        s.box((2.4 + 0.66 * math.cos(a), 6.95, 2.6 + 0.66 * math.sin(a)), (0.16, 0.08, 0.16), GOLD)
+    s.build("Workshop")
+    lanterns([(-2.5, 4.5, 3.0), (2.5, 4.5, 3.0), (0, 1.0, 3.0)], "ShopLanterns", r=0.3)
+    f1.glow_set(lambda g: [g.ball((x, 3.0, 3.25), (0.12, 0.12, 0.12), (1.0, 0.9, 0.6, 1)) for x in (-1.2, 1.2)], "Bulbs", (1.0, 0.85, 0.5, 1), 4.0)
+    fs.add_lighting((0.45, 0.35, 0.28, 1), 0.5, (0.3, 0.6, -0.7), 0.8)
+    f1.add_lamp((0, 2.5, 3.3), 260, (1.0, 0.85, 0.65))
+    f1.add_lamp((-3, 5.0, 3.3), 120, (1.0, 0.8, 0.6))
+    f1.add_lamp((3, 1.0, 3.3), 120, (1.0, 0.8, 0.6))
+
+
+ROOF = 6.0
+ROOF_END = 64.0
+
+
+def roof_z(x):
+    """Height of a runner on the rooftops at x: flat roofs, a hop over each alley, a leap off the last roof."""
+    if x > ROOF_END:
+        u = x - ROOF_END
+        return max(0.0, ROOF + 1.5 * u - 0.6 * u * u)
+    c = 10 * math.floor(x / 10) + 5
+    d = abs(x - c)
+    return ROOF + (1.1 * (1 - (d / 1.5) ** 2) if d < 1.5 else 0.0)
+
+
+def rooftop_set():
+    """The city's rooftops at night along X: flat roof terraces 8 m long with 2 m alleys between, tiled eaves,
+    lanterns strung over the alleys, more roofs behind, the market glowing below and the moon."""
+    s = fs.Set()
+    fs.add_ground(s, (0.22, 0.20, 0.20, 1))
+    walls = (RED_WALL, (0.80, 0.72, 0.58, 1), (0.55, 0.12, 0.08, 1))
+    for k in range(-3, 7):
+        x = 10 * k
+        s.box((x, 0, ROOF / 2), (8, 6, ROOF), walls[k % 3])
+        s.box((x, 0, ROOF + 0.01), (8, 4.0, 0.02), (0.36, 0.32, 0.30, 1))
+        for side in (-1, 1):
+            s.box((x, 2.55 * side, ROOF + 0.35), (8.4, 1.3, 0.7), TILE_GREEN, taper=(1.0, 0.35))
+            for e in (-4.2, 4.2):
+                s.stick((x + e, 2.55 * side, ROOF + 0.6), (x + e * 1.08, 2.55 * side, ROOF + 1.1), 0.08, 0.03, GOLD)
+            for wx in (-2.5, 0, 2.5):
+                s.box((x + wx, 3.02 * side, ROOF - 2.0), (1.0, 0.06, 1.0), (0.98, 0.82, 0.45, 1))
+        for p in (-3.0, 3.0):
+            s.box((x + p, 0.0, ROOF + 0.3), (0.5, 0.5, 0.6), (0.30, 0.27, 0.26, 1))   # chimney pots
+        s.box((x + 1.0, -1.2, ROOF + 0.35), (0.8, 0.6, 0.7), WOOD)                     # water barrel
+    for k in range(-3, 6):                                                              # lines over the alleys
+        x = 10 * k + 5
+        s.stick((x - 1.0, -1.8, ROOF - 0.9), (x + 1.0, -1.8, ROOF - 0.9), 0.012, 0.012, BLACK)
+        s.stick((x - 1.0, 1.8, ROOF - 0.9), (x + 1.0, 1.8, ROOF - 0.9), 0.012, 0.012, BLACK)
+    rng = random.Random(14)
+    for side in (-1, 1):                                                                # roofs behind
+        for k in range(-8, 14):
+            x = 7 * k + rng.uniform(-1, 1)
+            h = rng.uniform(4, 9)
+            y = (12 + rng.uniform(0, 8)) * side
+            s.box((x, y, h / 2), (6, 6, h), walls[(k + side) % 3])
+            s.box((x, y, h + 0.5), (7.0, 7.0, 1.0), TILE_GREEN, taper=(1.0, 0.4))
+            s.box((x, y - 3.02 * side, h * 0.6), (1.2, 0.06, 1.0), (0.98, 0.82, 0.45, 1))
+    for _ in range(40):                                                                 # bamboo past the last roof
+        x, y = rng.uniform(68, 100), rng.uniform(-14, 14)
+        hh = rng.uniform(6, 10)
+        s.stick((x, y, 0), (x, y, hh), 0.08, 0.06, BAMBOO_GREEN)
+        s.ball((x, y, hh), (1.2, 1.2, 0.7), LEAF)
+    s.ball((260, 160, -30), (90, 60, 110), ROCK)                                       # Jin's mountain
+    s.box((240, 140, 76), (6, 6, 4), RED_WALL)
+    s.build("Rooftops")
+    pts = [(10 * k + 5 + dx, y, ROOF - 1.1) for k in range(-3, 6) for dx in (-0.5, 0.5) for y in (-1.8, 1.8)]
+    lanterns(pts, "AlleyLanterns", r=0.24)
+    f1.glow_set(lambda g: [g.ball((rng.uniform(-60, 90), rng.choice((-1, 1)) * rng.uniform(26, 60), rng.uniform(0.5, 3)),
+                                  (0.4, 0.4, 0.4), LANTERN) for _ in range(160)], "CityGlow", (1.0, 0.45, 0.12, 1), 5.0)
+    night_light()
+    add_moon((-40, 160, 70), 11)
+    for x in range(-25, 70, 12):
+        f1.add_lamp((x, -4, ROOF + 4), 400, (1.0, 0.65, 0.42))
+
+
+GATE_Y = 3.0
+
+
+def gate_set():
+    """The top of the 999 steps: a stone landing, a red paifang gate with a green tile roof and a gold JIN plaque,
+    red walls running off to the cliffs, stone lanterns, pines, the pagoda beyond, the moon."""
+    s = fs.Set()
+    fs.add_ground(s, ROCK)
+    s.box((0, 6, 0.0), (16, 12, 0.04), STONE_LIGHT)
+    for i in range(1, 16):                                               # stairs falling away toward -Y
+        s.box((0, -0.6 * i + 0.3, -0.3 * i - 2.0), (3.2, 0.62, 4.0), STONE)
+        for side in (-1, 1):
+            s.box((2.0 * side, -0.6 * i + 0.3, -0.3 * i - 1.6), (0.8, 0.62, 4.0), ROCK)
+    for x in (-2.3, 2.3):                                                # the gate
+        s.stick((x, GATE_Y, 0), (x, GATE_Y, 4.4), 0.24, 0.24, RED)
+        s.box((x, GATE_Y, 0.35), (0.9, 0.9, 0.7), STONE)
+    s.box((0, GATE_Y, 3.4), (5.2, 0.32, 0.3), RED)
+    s.box((0, GATE_Y, 4.2), (6.0, 0.5, 0.5), RED_WALL)
+    s.box((0, GATE_Y, 4.85), (7.4, 1.8, 0.7), TILE_GREEN, taper=(1.0, 0.45))
+    s.box((0, GATE_Y - 0.28, 3.8), (1.5, 0.06, 0.6), GOLD)
+    for x in (-3.6, 3.6):
+        s.stick((x, GATE_Y, 5.1), (x * 1.08, GATE_Y, 5.6), 0.1, 0.03, GOLD)
+    for side in (-1, 1):                                                 # walls
+        s.box((6.7 * side, GATE_Y, 1.5), (8.6, 0.6, 3.0), RED_WALL)
+        s.box((6.7 * side, GATE_Y, 3.2), (9.2, 1.1, 0.4), TILE_GREEN, taper=(1.0, 0.4))
+        for y in (0.6, -0.4):                                            # stone lanterns
+            x = 3.6 * side
+            s.box((x, y, 0.5), (0.5, 0.5, 1.0), STONE)
+            s.box((x, y, 1.25), (0.7, 0.7, 0.5), STONE_LIGHT)
+            s.box((x, y, 1.6), (0.9, 0.9, 0.25), STONE, taper=(1.0, 0.3))
+        for k in range(8):                                               # pines on the cliff edge
+            x, y = (8 + 2.2 * k) * side, -2.0 + 1.3 * (k % 3)
+            s.stick((x, y, 0), (x, y, 2.4), 0.16, 0.12, WOOD_DARK)
+            s.ball((x, y, 2.6), (1.4, 1.4, 0.6), (0.10, 0.28, 0.14, 1))
+            s.ball((x, y, 3.3), (1.0, 1.0, 0.5), (0.12, 0.32, 0.16, 1))
+    s.box((0, 16, 0.4), (13, 8, 0.8), STONE)                             # the pagoda beyond
+    s.box((0, 16, 2.6), (9, 6, 3.6), RED_WALL)
+    s.box((0, 16, 4.8), (11.5, 8.2, 0.8), TILE_GREEN, taper=(1.0, 0.55))
+    s.box((0, 16, 6.0), (6, 4, 1.8), RED_WALL)
+    s.box((0, 16, 7.3), (8, 5.6, 0.7), TILE_GREEN, taper=(1.0, 0.5))
+    rng = random.Random(21)
+    for k in range(25):
+        x, y = rng.uniform(-200, 200), rng.uniform(80, 240)
+        s.ball((x, y, -40), (40, 30, rng.uniform(40, 80)), (0.10, 0.12, 0.20, 1))
+    for k in range(16):
+        a = PI + PI * k / 15
+        s.ball((24 * math.cos(a), 2 + 18 * math.sin(a), -14), (8, 8, 11), (0.26, 0.25, 0.25, 1))
+    s.build("Gate")
+    text("JIN", (0, GATE_Y - 0.32, 3.62), 0.42, INK)
+    pts = [(x, GATE_Y - 0.4, 3.0) for x in (-1.5, 1.5)] + [(3.6 * side, y, 1.28) for side in (-1, 1) for y in (0.6, -0.4)]
+    lanterns(pts, "GateLanterns", r=0.22)
+    night_light()
+    add_moon((-30, 150, 60), 10)
+    f1.add_lamp((0, 0, 5.0), 500, (1.0, 0.68, 0.42))
+    f1.add_lamp((0, -5, 3.0), 300, (0.8, 0.85, 1.0))
+    f1.add_lamp((0, 8, 4.0), 300, (1.0, 0.6, 0.4))
+
+
+def straw_dummy():
+    """A straw training dummy on a post (body) and its head as a separate object."""
+    s = fs.Set()
+    s.stick((0, 0, WALL_Z), (0, 0, WALL_Z + 1.0), 0.06, 0.06, WOOD)
+    s.stick((0, -0.45, WALL_Z + 0.85), (0, 0.45, WALL_Z + 0.85), 0.05, 0.05, WOOD)
+    s.ball((0, 0, WALL_Z + 0.75), (0.22, 0.26, 0.34), (0.85, 0.72, 0.38, 1))
+    s.box((0, 0, WALL_Z + 0.62), (0.46, 0.54, 0.06), RED)
+    s.box((0, 0, WALL_Z + 0.05), (0.6, 0.6, 0.1), STONE)
+    body = s.build("Dummy")
+    h = fs.Set()
+    h.ball((0, 0, 0), (0.18, 0.18, 0.2), (0.85, 0.72, 0.38, 1))
+    h.ball((-0.16, 0.06, 0.04), (0.03, 0.03, 0.03), INK)
+    h.ball((-0.16, -0.06, 0.04), (0.03, 0.03, 0.03), INK)
+    h.box((0, 0, 0.17), (0.3, 0.3, 0.05), RED)
+    return body, h.build("DummyHead")
+
+
+def giant_steamer():
+    """Grandma Bao's biggest bamboo steamer: a 4.4 m drum with a lid, origin at its base."""
+    s = fs.Set()
+    s.stick((0, 0, 0), (0, 0, 1.7), 2.2, 2.2, BAMBOO)
+    for z in (0.15, 0.85, 1.55):
+        s.stick((0, 0, z), (0, 0, z + 0.12), 2.24, 2.24, (0.48, 0.40, 0.20, 1))
+    s.stick((0, 0, 1.7), (0, 0, 2.05), 2.28, 1.9, BAMBOO)
+    s.stick((0, 0, 2.05), (0, 0, 2.3), 0.3, 0.25, (0.48, 0.40, 0.20, 1))
+    return s.build("GiantSteamer")
+
+
+def rocket_prop(name="Rocket"):
+    s = fs.Set()
+    s.stick((-0.15, 0, 0), (0.15, 0, 0), 0.05, 0.05, RED)
+    s.stick((0.15, 0, 0), (0.25, 0, 0), 0.05, 0.005, GOLD)
+    return s.build(name)
+
+
+# ============================================================ new shots ==
+def shot_training(shot):
+    """Sunset on the Wall. Hong teaches the crane stance; Dog falls over. Mei test-flies her rotor pack and
+    blows Hong's feathers about. Dog kicks the straw dummy's head clean off the Wall. Bao calls."""
+    great_wall_set(light=dusk_light)
+    dog, hong, mei = make_dog(), make_hong(), make_mei()
+    H = V((1.9, 0.8, WALL_Z))
+    D = V((-0.9, -0.5, WALL_Z))
+    body, head = straw_dummy()
+    DUMMY = V((0.15, -0.75, 0))
+    body.location = DUMMY
+    head_rest = DUMMY + V((0, 0, WALL_Z + 1.12))
+
+    def head_at(t):
+        u = max(0.0, t - 24.4)
+        return head_rest + V((1.2 * u, -4.5 * u, 4.2 * u - 4.9 * u * u))
+    K.mover(shot, head, head_at, 0.0, roll=lambda t: 9 * max(0.0, t - 24.4))
+    K.show(shot, head, None, 26.5)
+
+    def h_act(pose, t):
+        pose["heading"] = aim(H, D) + 0.3 * pulse(t, 14.5, 21, 0.4) * math.sin(5 * t)
+        crane_stance(pose, t, pulse(t, 4.0, 13.5, 0.5))
+        flail = pulse(t, 18.0, 21.0, 0.3)
+        arm(pose, "L", out=1.0 + 0.6 * flail * math.sin(15 * t), fwd=0.5 * flail)
+        arm(pose, "R", out=1.0 * flail + 0.3 * flail * math.sin(17 * t), fwd=0.8 * flail)
+        point = pulse(t, 21.6, 24.0, 0.3)
+        if point:
+            arm(pose, "R", fwd=1.4 * point, out=0.2)
+        nod = pulse(t, 27.4, 29.0, 0.2)
+        add_turn(pose, "Head", pitch=0.35 * nod * math.sin(8 * t))
+        return pose
+
+    shot.actor(hong, K.person(at=H, heading=aim(H, D), extra=h_act, talk=talk("training", "HONG")))
+
+    def d_act(pose, t):
+        pose["heading"] = aim(D, H) if t < 21 else aim(D, DUMMY)
+        leg = pulse(t, 8.6, 11.2, 0.4)
+        add_turn(pose, "Thigh_R", pitch=-1.0 * leg)
+        add_turn(pose, "Shank_R", pitch=1.3 * leg)
+        add_turn(pose, "Body", roll=0.18 * leg * math.sin(7 * t))
+        fall = pulse(t, 11.2, 14.2, 0.45)
+        add_turn(pose, "Body", roll=1.25 * fall)
+        pose["lift"] = pose.get("lift", 0.0) - 0.32 * fall
+        kick = pulse(t, 23.4, 25.0, 0.35)
+        add_turn(pose, "Thigh_R", pitch=-1.5 * kick)
+        add_turn(pose, "Shank_R", pitch=-0.4 * kick)
+        add_turn(pose, "Body", pitch=-0.2 * kick)
+        for side, s in SIDES:
+            if kick > 0:
+                pose[f"Wing1_{s}"] = (0.2, 0.0, 0.6 * side * kick)
+        return pose
+
+    shot.actor(dog, K.turkey_actor(at=D, heading=aim(D, H), talk=talk("training", "DOG"), seed=0.5, extra=d_act,
+                                   worry=lambda t: -0.8 * pulse(t, 21.5, 25, 0.3) + 0.6 * pulse(t, 11.2, 14, 0.3)))
+    mei_rotor(mei)
+    mei_tablet(mei)
+    M0, M1 = V((5.5, -1.2, WALL_Z)), V((3.2, -1.3, WALL_Z))
+
+    def m_act(pose, t):
+        fly = pulse(t, 14.2, 21.2, 0.8)
+        drift = M0.lerp(M1, ramp(t, 14.2, 20.0))
+        pose["at"] = drift + V((0, 0, 1.6 * fly + 0.18 * fly * math.sin(4 * t)))
+        pose["heading"] = PI - 0.4 if t < 21.2 else aim(M1, D) + 0.6
+        arm(pose, "L", out=0.9 * fly)
+        if fly < 0.05:
+            arm(pose, "R", fwd=1.0, bend=1.3 * pulse(t, 28.5, 32, 0.3))
+        else:
+            arm(pose, "R", out=0.9 * fly)
+        return pose
+
+    shot.actor(mei, K.person(at=M0, extra=m_act, talk=talk("training", "MEI")))
+    for i in range(4):
+        shot.poof(V((2.4 + 0.3 * i, 0.3, WALL_Z + 0.4)), 17.4 + 0.7 * i, count=8, size=0.18, reach=1.0, colour=(0.95, 0.95, 0.95, 1))
+    shot.poof(head_rest, 24.4, count=10, size=0.25, reach=1.0, colour=(0.85, 0.72, 0.38, 1))
+    shot.camera(lambda t: V((7.5 - 2 * ramp(t, 0, 4), -10.0, 6.8)), (0.5, 0, 4.0), lens=28)
+    shot.cut(4.0, 8.4, (-1.2, -2.6, 4.3), H + V((0, 0, 1.5)), lens=34)
+    shot.cut(8.4, 14.2, (1.4, -4.2, 4.2), D + V((0, 0, 0.6)), lens=32)
+    shot.cut(14.2, 21.4, (0.8, -6.8, 5.0), lambda t: H.lerp(M1, 0.5) + V((0, 0, 1.6)), lens=28)
+    shot.cut(21.4, 23.4, (-0.2, -1.6, 4.6), H + V((0, 0, 1.6)), lens=34)
+    shot.cut(23.4, 27.2, (-0.6, -4.6, 4.0), lambda t: DUMMY.lerp(D, 0.5) + V((0, 0, WALL_Z + 0.7 + 0.25 * ramp(t, 24.4, 26))), lens=30)
+    shot.cut(27.2, 29.4, (0.0, -1.0, 4.5), H + V((0, 0, 1.6)), lens=36)
+    shot.cut(29.4, 32.0, (4.4, -3.6, 4.2), M1 + V((0, 0, 0.8)), lens=34)
+
+
+def shot_workshop(shot):
+    """Mei's gadget workshop. The firecracker launcher goes off into the ceiling; the rotor pack; Dog gets
+    a lunchbox. Bao comes in with dumplings. Hong: the market, tonight."""
+    workshop_set()
+    dog, hong, mei, bao = make_dog(), make_hong(), make_mei(), make_bao()
+    mei_tablet(mei)
+    M = V((0.0, 3.95, 0.45))
+    shot.actor(mei, K.person(at=M, heading=-HALF, talk=talk("workshop", "MEI"),
+                             extra=lambda pose, t: pose.update(at=M) or
+                             arm(pose, "L", fwd=0.9 * pulse(t, 5.6, 9.6, 0.3) + 0.9 * pulse(t, 15.0, 20.0, 0.3),
+                                 out=0.6 * pulse(t, 1.0, 4.8, 0.3) + 0.3 * pulse(t, 15.0, 20.0, 0.3), bend=0.3) or
+                             arm(pose, "R", fwd=1.0, bend=1.3) or
+                             add_turn(pose, "Head", yaw=0.5 * pulse(t, 5.6, 9.6, 0.3) - 0.5 * pulse(t, 15, 19, 0.3)) or pose))
+    D = V((-1.1, 1.3, 0))
+    shot.actor(dog, K.turkey_actor(at=D, heading=HALF - 0.25, talk=talk("workshop", "DOG"), seed=0.7,
+                                   startle=10.3, look=lambda t: (0.6 * pulse(t, 15.5, 20, 0.4), 0.0),
+                                   worry=lambda t: 0.8 * pulse(t, 19.5, 22.5, 0.3)))
+    Hn = V((1.4, 1.4, 0))
+
+    def h_act(pose, t):
+        duck = pulse(t, 10.2, 11.8, 0.25)
+        add_turn(pose, "Spine", pitch=0.9 * duck)
+        arm(pose, "L", out=1.2 * duck, fwd=0.5 * duck)
+        arm(pose, "R", out=1.2 * duck, fwd=0.5 * duck)
+        dust = pulse(t, 11.8, 14.6, 0.3)
+        arm(pose, "R", fwd=0.8 * dust, bend=1.4 * dust * (0.6 + 0.4 * math.sin(9 * t)))
+        if t > 26.8:
+            pose["heading"] = HALF + 0.3 - 0.9 * ramp(t, 26.8, 27.6)
+        return pose
+
+    shot.actor(hong, K.person(at=Hn, heading=HALF + 0.3, extra=h_act, talk=talk("workshop", "HONG")))
+    b_path = Path([(0, 6.6, 3.4, 0), (21.0, 6.6, 3.4, 0), (23.2, 2.9, 1.0, 0), (40, 2.9, 1.0, 0)])
+
+    def b_act(pose, t):
+        if t > 23.2:
+            pose["heading"] = PI - 0.2
+        arm(pose, "L", fwd=1.1, bend=0.9)
+        arm(pose, "R", fwd=1.1, bend=0.9)
+        return pose
+
+    shot.actor(bao, K.person(b_path, extra=b_act, talk=talk("workshop", "BAO")))
+    tray = fs.Set()
+    tray.stick((0, 0, 0), (0, 0, 0.16), 0.3, 0.3, BAMBOO)
+    for k in range(5):
+        a = 2 * PI * k / 5
+        tray.ball((0.15 * math.cos(a), 0.15 * math.sin(a), 0.19), (0.07, 0.07, 0.05), CREAM)
+    tr = tray.build("Tray")
+    K.mover(shot, tr, lambda t: b_path.at(t) + V((-0.5 if t > 23.2 else 0.0, 0.0 if t > 23.2 else -0.5, 1.05)), 0.0)
+    rk = rocket_prop()
+    p0, p1 = V((1.45, 2.85, 1.25)), V((2.4, 2.4, 3.4))
+    K.mover(shot, rk, lambda t: p0.lerp(p1, ramp(t, 9.8, 10.4)), aim(p0, p1),
+            pitch=lambda t: math.atan2(p1.z - p0.z, (p1.xy - p0.xy).length))
+    K.show(shot, rk, 9.8, 10.4)
+    shot.poof(p0, 9.8, count=8, size=0.25, reach=0.8, colour=(0.6, 0.6, 0.6, 1))
+    for i, c in enumerate((YELLOW, RED, (0.3, 0.9, 1.0, 1))):
+        shot.poof(p1 + V((0.3 * i - 0.3, 0, -0.2)), 10.4 + 0.15 * i, count=14, size=0.35, reach=1.6, colour=c)
+    shot.camera(lambda t: V((0.3 * math.sin(0.2 * t), -2.4, 2.0)), (0, 3.0, 1.1), lens=26)
+    shot.cut(1.0, 5.0, (0.6, 1.5, 1.3), M + V((0, 0, 0.75)), lens=38)
+    shot.cut(5.0, 9.4, (-0.4, 0.2, 1.2), (1.3, 2.85, 1.05), lens=36)
+    shot.cut(11.4, 15.0, (3.0, 3.5, 1.7), Hn + V((0, 0, 1.4)), lens=36)
+    shot.cut(15.0, 21.0, (-2.4, 0.8, 1.4), (-0.8, 2.9, 1.0), lens=34)
+    shot.cut(21.0, 26.8, (1.0, -0.6, 1.7), lambda t: b_path.at(t) + V((0, 0, 1.4)), lens=32)
+    shot.cut(26.8, 30.0, (2.9, 3.4, 1.8), Hn + V((0, 0, 1.5)), lens=36)
+    shot.label("THE WORKSHOP", (0, 3.0, 2.6), 0.5, 3.5, character=True)
+
+
+def shot_rooftops(shot):
+    """Over the rooftops after the weasels and their crate. Dog stops dead at an alley; Hong flies him across.
+    The weasels throw firecrackers, then leap off the last roof into the bamboo."""
+    rooftop_set()
+    weasels = make_weasels(3)
+    offs = (1.2, -0.6, -4.0)
+    w_paths = [Path([(0, -7 + o, (0.6, -0.6, 0.2)[i], 0), (32, 70 + o, (0.6, -0.6, 0.2)[i], 0)]) for i, o in enumerate(offs)]
+    for i, (w, p) in enumerate(zip(weasels, w_paths)):
+        def w_act(pose, t, p=p, i=i):
+            x = p.at(t).x
+            pose["at"] = V((x, p.at(t).y, roof_z(x)))
+            if i < 2:
+                arm(pose, "R", fwd=0.2, bend=2.6)
+                arm(pose, "L", fwd=0.2, bend=2.6)
+            else:
+                throw = pulse(t, 19.8, 20.6, 0.15) + pulse(t, 21.0, 21.8, 0.15)
+                arm(pose, "R", fwd=2.6 * throw, out=0.3)
+                if throw:
+                    pose["heading"] = PI
+            if x > ROOF_END:
+                arm(pose, "L", out=1.6)
+                arm(pose, "R", out=1.6)
+            return pose
+        shot.actor(w, K.person(p, extra=w_act, talk=talk("rooftops", "WEASEL") if i == 2 else ()))
+    crate = fs.Set()
+    crate.box((0, 0, 0), (2.4, 0.9, 0.7), WOOD)
+    crate.box((0, -0.46, 0), (2.4, 0.02, 0.15), RED)
+    c_obj = crate.build("Crate")
+    cx = lambda t: (w_paths[0].at(t).x + w_paths[1].at(t).x) / 2
+    K.mover(shot, c_obj, lambda t: V((cx(t), 0.0, roof_z(cx(t)) + 1.25)), 0.0, roll=lambda t: 0.6 * ramp(cx(t), ROOF_END, ROOF_END + 4))
+    dog, hong, mei = make_dog(), make_hong(), make_mei()
+    mei_tablet(mei)
+    FLY0, FLY1 = 15.2, 17.6
+    d_path = Path([(0, -22, -0.6, 0), (12, 3.4, -0.6, 0), (FLY0, 3.4, -0.6, 0), (FLY1, 8.9, -0.6, 0), (32, 38, -0.6, 0)])
+    flight = lambda t: 1.5 * math.sin(PI * ramp(t, FLY0, FLY1))
+
+    def d_z(t):
+        x = d_path.at(t).x
+        return ROOF + flight(t) if FLY0 <= t <= FLY1 else roof_z(x)
+
+    shot.actor(dog, K.turkey_actor(d_path, talk=talk("rooftops", "DOG"), seed=0.3,
+                                   extra=lambda pose, t: pose.update(at=V((d_path.at(t).x, -0.6, d_z(t)))) or pose,
+                                   worry=lambda t: 0.9 * pulse(t, 12, 15.5, 0.3), startle=20.8))
+    h_path = Path([(0, -21, 0.4, 0), (12, 2.6, 0.4, 0), (14.4, 2.6, 0.4, 0), (FLY0, 3.4, -0.6, 0), (FLY1, 8.6, -0.6, 0),
+                   (18.2, 8.6, 0.4, 0), (32, 40, 0.4, 0)])
+    lifted = lambda t: ramp(t, 14.4, FLY0) * (1 - ramp(t, FLY1, 18.2))
+
+    def h_act(pose, t):
+        x = h_path.at(t).x
+        k = lifted(t)
+        pose["at"] = V((x, h_path.at(t).y, roof_z(x) * (1 - k) + (ROOF + 1.6 + flight(t)) * k))
+        if k > 0:
+            beat = math.sin(2 * PI * 2.6 * t)
+            for side in ("L", "R"):
+                s = 1 if side == "L" else -1
+                pose["UpperArm_" + side] = (0, 0, s * (0.55 * beat) * k + pose.get("UpperArm_" + side, (0, 0, 0))[2] * (1 - k))
+                pose["Thigh_" + side] = (1.0 * k, 0, 0)
+            pose["heading"] = 0.0
+        return pose
+
+    shot.actor(hong, K.person(h_path, extra=h_act, talk=talk("rooftops", "HONG")))
+    m_path = Path([(0, -19.5, 0.9, 0), (32, 45, 0.9, 0)])
+
+    def m_act(pose, t):
+        x = m_path.at(t).x
+        z = roof_z(x)
+        pose["at"] = V((x, 0.9, z))
+        air = ramp(z - ROOF, 0.0, 0.6)
+        arm(pose, "L", out=1.3 * air)
+        return pose
+
+    shot.actor(mei, K.person(m_path, extra=m_act, talk=talk("rooftops", "MEI")))
+    for i, when in enumerate((20.6, 21.0, 21.8, 22.2)):
+        where = (d_path.at(when) if i % 2 == 0 else m_path.at(when)) + V((1.6, 0.4 * (i - 1.5), 0))
+        shot.poof(V((where.x, where.y, ROOF + 0.3)), when, count=12, size=0.4, reach=1.4, colour=(RED, YELLOW)[i % 2])
+    wc = lambda t: w_paths[0].at(t)
+    shot.camera(lambda t: wc(t) + V((-3.0, -9.5, 3.0 + ROOF)), lambda t: V((wc(t).x + 2.5, 0, ROOF + 1.0)), lens=28)
+    shot.cut(6.0, 12.0, lambda t: d_path.at(t) + V((-2.5, -7.5, ROOF + 2.4)), lambda t: d_path.at(t) + V((3.0, 0.6, ROOF + 0.9)), lens=28)
+    shot.cut(12.0, 15.0, (6.8, -3.6, ROOF + 0.9), (3.6, -0.3, ROOF + 0.6), lens=32)
+    shot.cut(15.0, 18.4, (6.0, -11.5, ROOF + 2.8), (6.0, 0, ROOF + 1.8), lens=28)
+    shot.cut(18.4, 24.0, lambda t: m_path.at(t) + V((-1.0, -6.0, ROOF + 1.6)), lambda t: m_path.at(t) + V((3.5, 0, ROOF + 0.7)), lens=28)
+    shot.cut(24.0, 29.0, (56.0, -11.0, ROOF + 2.6), lambda t: V((wc(t).x, 0, roof_z(wc(t).x) + 1.0)), lens=30)
+    shot.cut(29.0, 32.0, (44.0, -22.0, ROOF + 9.0), (62.0, 0, ROOF - 2.0), lens=30)
+
+
+AMBUSH_SPOTS = {"hong": V((-1.2, 0.8, 0)), "mei": V((0.2, 0.3, 0)), "dog": V((1.3, 0.6, 0))}
+
+
+def shot_ambush(shot):
+    """The temple gate at the top of the stairs. Four Shadow Weasels drop from the gate roof. Hong takes two,
+    Mei's firecracker launcher takes one, and Dog does the crane kick for real."""
+    gate_set()
+    stair_z = lambda y: 0.0                 # the ground plane covers the stairs, so the climb happens at landing level
+    paths = {}
+    for name, x0, y0 in (("hong", -1.2, -7.0), ("mei", 0.2, -8.0), ("dog", 1.3, -9.0)):
+        end = AMBUSH_SPOTS[name]
+        pts = [(6.0 * k / 6, x0 + (end.x - x0) * k / 6, y0 + (end.y - y0) * k / 6, 0) for k in range(7)]
+        paths[name] = Path(pts + [(40, end.x, end.y, 0)])
+    up = lambda p: (lambda t: p.at(t) + V((0, 0, stair_z(p.at(t).y))))
+    weasels = make_weasels(4)
+    spots = [V((-3.0, 2.0, 0)), V((-1.8, 3.6, 0)), V((2.1, 3.2, 0)), V((4.0, 1.8, 0))]
+    hits = (10.6, 11.8, 15.8, 20.6)
+    rng = random.Random(7)
+    for i, (w, spot) in enumerate(zip(weasels, spots)):
+        roof = V((spot.x * 0.6, GATE_Y, 5.2))
+        fly = V((rng.uniform(-5, -2) if spot.x < 0 else rng.uniform(2, 5), rng.uniform(7, 10), 0))
+
+        def w_act(pose, t, spot=spot, roof=roof, fly=fly, i=i):
+            drop = ramp(t, 6.4 + 0.3 * i, 7.2 + 0.3 * i)
+            here = roof.lerp(spot, drop) + V((0, 0, 1.0 * math.sin(PI * drop)))
+            if i == 3:
+                here = here.lerp(V((2.1, 1.0, 0)), ramp(t, 18.8, 20.6))
+            k = ramp(t, hits[i], hits[i] + 0.9)
+            pose["at"] = here.lerp(here + fly, k) + V((0, 0, 3.2 * math.sin(PI * k)))
+            pose["heading"] = aim(spot, V((0.2, 0.4, 0))) + 6 * k
+            arm(pose, "R", fwd=1.2 * (1 - k), out=0.6, bend=0.6)
+            arm(pose, "L", fwd=0.9 * (1 - k), out=0.4 + k, bend=0.6)
+            if drop < 1:
+                add_turn(pose, "Spine", pitch=0.5 * (1 - drop))
+            if t > hits[i] + 0.9:
+                pose["lift"] = -0.6
+                add_turn(pose, "Hips", pitch=-1.4)
+            return pose
+        shot.actor(w, K.person(at=roof, extra=w_act, talk=talk("ambush", "WEASEL") if i in (0, 3) else ()))
+    hong, mei, dog = make_hong(), make_mei(), make_dog()
+    hp = paths["hong"]
+    fight = Path([(0, -1.2, 0.8, 0), (9.8, -1.2, 0.8, 0), (10.4, -2.2, 1.4, 0), (11.4, -1.5, 2.6, 0), (14.0, -1.5, 2.6, 0),
+                  (16.0, -1.2, 0.8, 0), (40, -1.2, 0.8, 0)])
+
+    def h_act(pose, t):
+        pose["at"] = up(hp)(t) if t < 6 else fight.at(t)
+        strike = pulse(t, 10.3, 11.0, 0.15) + pulse(t, 11.5, 12.2, 0.15)
+        arm(pose, "R", fwd=1.5 * strike, out=0.8 * strike)
+        arm(pose, "L", out=0.8 * strike)
+        if 9.8 < t < 14:
+            pose["heading"] = HALF + 0.8 * math.sin(3 * t)
+        crane_stance(pose, t, pulse(t, 7.0, 9.6, 0.4))
+        if t > 16:
+            pose["heading"] = HALF - 0.2
+        return pose
+
+    shot.actor(hong, K.person(hp, extra=h_act, talk=talk("ambush", "HONG")))
+    mei_tablet(mei)
+    mp = paths["mei"]
+    tube = tm.Parts()
+    tube.limb((0.05, 0.25, MEI_SHOULDER + 0.05), (0.05, -0.25, MEI_SHOULDER + 0.12), 0.07, 0.07, RED, {"Hand_L": 1.0})
+    launcher = tube.to_object("Launcher", mei, fs.paint_material())
+    K.show(shot, launcher, 13.8)
+    shot.actor(mei, K.person(mp, talk=talk("ambush", "MEI"),
+                             extra=lambda pose, t: pose.update(at=up(mp)(t)) or
+                             (pose.update(heading=aim(AMBUSH_SPOTS["mei"], spots[2])) if 13.8 < t < 17 else None) or
+                             arm(pose, "L", fwd=1.4 * pulse(t, 14.0, 16.4, 0.3), out=0.2) or arm(pose, "R", fwd=1.0, bend=1.3) or pose))
+    rk = rocket_prop()
+    r0, r1 = V((0.5, 0.6, 0.95)), spots[2] + V((0, 0, 0.9))
+    K.mover(shot, rk, lambda t: r0.lerp(r1, ramp(t, 15.0, 15.8)), aim(r0, r1))
+    K.show(shot, rk, 15.0, 15.8)
+    dp = paths["dog"]
+    dhome = AMBUSH_SPOTS["dog"]
+
+    def d_act(pose, t):
+        pose["at"] = up(dp)(t)
+        if t > 6:
+            pose["heading"] = aim(dhome, spots[3])
+        stance = pulse(t, 18.6, 20.4, 0.4)
+        add_turn(pose, "Thigh_L", pitch=-1.0 * stance)
+        add_turn(pose, "Shank_L", pitch=1.3 * stance)
+        kick = pulse(t, 20.3, 21.6, 0.3)
+        add_turn(pose, "Thigh_R", pitch=-1.5 * kick)
+        add_turn(pose, "Shank_R", pitch=-0.4 * kick)
+        for side, s in SIDES:
+            w = max(stance, kick)
+            if w > 0:
+                pose[f"Wing1_{s}"] = (0.2, 0.0, 0.6 * side * w)
+        hop = pulse(t, 25.8, 28.0, 0.2)
+        pose["lift"] = pose.get("lift", 0.0) + 0.3 * hop * abs(math.sin(9 * t))
+        return pose
+
+    shot.actor(dog, K.turkey_actor(dp, talk=talk("ambush", "DOG"), seed=0.6, extra=d_act, startle=6.8,
+                                   worry=lambda t: -0.9 * pulse(t, 18.0, 22.0, 0.3)))
+    for i, h in enumerate(hits):
+        shot.poof(spots[i] + V((0, 0, 1.0)) if i < 3 else V((2.1, 1.0, 1.0)), h, count=12, size=0.45, reach=1.8,
+                  colour=(YELLOW, YELLOW, RED, YELLOW)[i])
+    shot.camera(lambda t: up(dp)(t) + V((2.4, -5.2, 2.2)), lambda t: up(hp)(t) + V((0.6, 2.0, 0.8)), lens=28)
+    shot.cut(6.0, 10.0, (0.0, -7.5, 3.2), (0, 2.2, 2.0), lens=24)
+    shot.cut(10.0, 13.8, (-4.6, -2.4, 1.7), (-2.0, 2.2, 1.1), lens=30)
+    shot.cut(13.8, 17.6, (2.6, -2.4, 1.3), (1.0, 1.8, 0.9), lens=30)
+    shot.cut(17.6, 22.6, (2.6, -3.0, 0.9), (2.4, 1.0, 0.6), lens=30)
+    shot.cut(22.6, 25.6, (-0.6, -2.2, 1.6), (-1.2, 0.8, 1.5), lens=36)
+    shot.cut(25.6, 32.0, (0.2, -5.6, 2.0), (0.2, 2.5, 1.6), lens=28)
+    shot.label("THE TEMPLE GATE", (0, GATE_Y, 6.2), 1.0, 5.5, character=True)
+
+
+def shot_capture(shot):
+    """Below the mountain the river is quiet. Jin and her weasels surface, soaked, and climb out, straight into
+    Grandma Bao, who drops her biggest steamer over the lot of them. The trio arrive."""
+    river_set()
+    jin = make_jin()
+    J0, J1 = V((1.0, -5.0, 0)), V((1.0, -9.2, 0.6))
+
+    def wade(start, end, rise, out_a, out_b):
+        def at(t):
+            sink = -1.55 + 1.15 * ramp(t, rise, rise + 1.2)
+            if t < out_a:
+                return V((start.x, start.y, sink))
+            k = ramp(t, out_a, out_b)
+            p = start.lerp(end, k)
+            z = sink * (1 - k) + 0.6 * k + 0.35 * math.sin(PI * ramp(t, out_b - 1.0, out_b))
+            return V((p.x, p.y, z))
+        return at
+
+    j_at = wade(J0, J1, 0.6, 5.0, 11.0)
+
+    def j_act(pose, t):
+        pose["at"] = j_at(t)
+        pose["heading"] = -HALF
+        shiver = 0.05 * math.sin(30 * t)
+        add_turn(pose, "Chest", roll=shiver)
+        point = pulse(t, 10.6, 12.6, 0.3)
+        arm(pose, "R", fwd=1.6 * point, out=0.3)
+        shock = pulse(t, 13.2, 17.2, 0.3)
+        arm(pose, "L", fwd=0.6 * shock, out=1.4 * shock)
+        add_turn(pose, "Spine", pitch=-0.3 * shock)
+        return pose
+
+    shot.actor(jin, K.person(at=J0, extra=j_act, talk=talk("capture", "JIN")))
+    weasels = make_weasels(3)
+    ws = [(V((-1.0, -4.6, 0)), V((-0.6, -9.6, 0.6))), (V((2.8, -4.4, 0)), V((2.4, -9.8, 0.6))), (V((0.0, -3.6, 0)), V((0.4, -10.2, 0.6)))]
+    for i, (w, (a, b)) in enumerate(zip(weasels, ws)):
+        at = wade(a, b, 2.4 + 0.5 * i, 5.4 + 0.3 * i, 11.4 + 0.3 * i)
+        shot.actor(w, K.person(at=a, talk=talk("capture", "WEASEL") if i == 0 else (),
+                               extra=lambda pose, t, at=at, i=i: pose.update(at=at(t), heading=-HALF + 0.2 * (i - 1)) or
+                               arm(pose, "R", fwd=0.5, out=1.5 * pulse(t, 13.2, 17.2, 0.3), bend=0.4) or
+                               add_turn(pose, "Head", yaw=0.2 * math.sin(4 * t + i)) or pose))
+    K.show(shot, [jin] + weasels, None, 17.3)
+    bao = make_bao()
+    B = V((3.9, -12.2, 0.6))
+    b_path = Path([(0, 10.0, -11.6, 0.6), (11.0, 10.0, -11.6, 0.6), (13.0, B.x, B.y, 0.6), (40, B.x, B.y, 0.6)])
+
+    def b_act(pose, t):
+        pose["at"] = b_path.at(t)
+        if t > 13:
+            pose["heading"] = aim(B, J1)
+        lift = 1 - ramp(t, 16.4, 17.0)
+        arm(pose, "L", fwd=2.7 * lift + 0.4, out=0.2)
+        arm(pose, "R", fwd=2.7 * lift + 0.4, out=0.2)
+        brush = pulse(t, 22.0, 26.0, 0.3)
+        arm(pose, "R", fwd=0.9 * brush + 0.4 * (1 - brush), bend=1.2 * brush * (0.6 + 0.4 * math.sin(8 * t)))
+        return pose
+
+    shot.actor(bao, K.person(b_path, extra=b_act, talk=talk("capture", "BAO")))
+    steamer = giant_steamer()
+    C = V((0.9, -9.7, 0.6))
+
+    def st_at(t):
+        held = b_path.at(t) + V((0.6, 0.6, 3.6))
+        k = ramp(t, 16.4, 17.2)
+        p = held.lerp(C, k)
+        return p + V((0, 0, 2.0 * math.sin(PI * k)))
+    K.mover(shot, steamer, st_at, 0.0, roll=lambda t: 0.04 * math.sin(23 * t) * pulse(t, 19.5, 30, 0.2) * (0.5 + 0.5 * math.sin(3 * t)))
+    shot.poof(C + V((0, 0, 0.3)), 17.2, count=18, size=0.6, reach=3.0, colour=(0.85, 0.85, 0.8, 1))
+    hong, mei, dog = make_hong(), make_mei(), make_dog()
+    for who, (y, stop) in ((hong, (-11.4, -3.2)), (mei, (-10.6, -4.4)), (dog, (-12.0, -5.2))):
+        p = Path([(0, -30, y, 0.6), (18.0, -30, y, 0.6), (22.0, stop, y, 0.6), (40, stop, y, 0.6)])
+        lift = lambda pose, t, p=p: pose.update(at=p.at(t)) or pose
+        if who is dog:
+            shot.actor(dog, K.turkey_actor(p, talk=talk("capture", "DOG"), seed=0.3, extra=lift))
+        else:
+            name = "HONG" if who is hong else "MEI"
+            shot.actor(who, K.person(p, talk=talk("capture", name),
+                                     extra=lambda pose, t, lift=lift, w=who: lift(pose, t) or
+                                     (pose.update(heading=0.2) if t > 22 else None) or
+                                     (arm(pose, "R", fwd=1.0, bend=1.3) if w is mei and t > 22 else None) or pose))
+    mei_tablet(mei)
+    shot.camera(lambda t: V((6.5 - 1.5 * ramp(t, 0, 5), 2.6, 1.4)), (1.0, -6.5, 0.2), lens=28)
+    shot.cut(3.4, 7.0, (2.8, -2.6, 0.7), (1.0, -5.4, 0.3), lens=35)
+    shot.cut(7.0, 10.0, (-1.4, -1.8, 0.8), lambda t: j_at(t).lerp(V((-0.6, -6.0, 0.4)), 0.5), lens=30)
+    shot.cut(10.0, 12.6, (1.2, -3.2, 1.8), (1.6, -10.6, 1.4), lens=26)
+    shot.cut(12.6, 15.4, (3.0, -6.0, 2.2), B + V((0, 0, 2.0)), lens=28)
+    shot.cut(15.4, 18.6, (1.0, -1.0, 3.2), (1.6, -10.0, 1.6), lens=24)
+    shot.cut(18.6, 26.0, (-1.0, -3.4, 2.2), (-1.2, -10.8, 1.3), lens=26)
+    shot.cut(26.0, 30.0, (-1.2, -7.6, 1.5), lambda t: V((-2.6, -11.0, 1.9)).lerp(C + V((0, 0, 1.4)), ramp(t, 28.0, 29.0)), lens=32)
+    shot.label("GRANDMA BAO", B + V((0, 0, 2.8)), 12.8, 15.4, character=True)
 
 
 # ================================================================= voices ==
@@ -1556,6 +2210,21 @@ VOICE = {
         (21.4, "HONG", "*(sigh)* Lesson two. More patience."),
         (25.0, "DOG", "I like her already."),
     ]),
+    "training": ("Training on the Wall", [
+        (0.4, "SFX", "Evening wind. A distant gong. Swallows."),
+        (1.0, "NARRATOR", "That evening, on the Wall, training began."),
+        (4.2, "HONG", "The crane stands on one leg. Like this."),
+        (8.2, "DOG", "One leg. Easy."),
+        (11.3, "SFX", "Wobble. Thud."),
+        (12.6, "DOG", "*(from the floor)* Not easy."),
+        (14.8, "MEI", "Rotor pack test! Look, no legs!"),
+        (18.4, "HONG", "Mei! My feathers!"),
+        (21.6, "HONG", "Turkey. Kick the dummy. With your heart."),
+        (24.4, "SFX", "Thwack! A straw head sails over the Wall."),
+        (25.4, "DOG", "Did that... count?"),
+        (27.4, "HONG", "*(nodding slowly)* It counts."),
+        (29.6, "MEI", "Grandma Bao's calling. Dinner, and a mission!"),
+    ]),
     "dumpling": ("Bao's dumpling shop", [
         (0.3, "SFX", "A bell over the door. Steam hissing."),
         (1.0, "BAO", "Sit. Eat. The briefing is in the dumplings."),
@@ -1564,6 +2233,19 @@ VOICE = {
         (11.7, "HONG", "To catch the moon. And keep it."),
         (15.6, "DOG", "Can you even steal a moon?"),
         (17.3, "BAO", "Not if you stop her first. Now, eat."),
+    ]),
+    "workshop": ("Mei's workshop", [
+        (0.3, "SFX", "Machines humming. Something sparking."),
+        (1.0, "MEI", "Welcome to my workshop! Don't touch anything. Especially that."),
+        (5.4, "DOG", "What's that?"),
+        (6.4, "MEI", "Firecracker launcher. For emergencies. And birthdays."),
+        (9.8, "SFX", "Fwoosh! Bang! Sparks off the ceiling."),
+        (11.8, "HONG", "*(dusting himself off)* Lesson three. Never stand near Mei."),
+        (15.2, "MEI", "This is the rotor pack. Mine flies."),
+        (18.0, "MEI", "Yours is a lunchbox."),
+        (20.0, "DOG", "A lunchbox?"),
+        (22.4, "BAO", "Full of dumplings. A good agent never fights hungry."),
+        (27.0, "HONG", "The market. Tonight. Jin's weasels will be there."),
     ]),
     "night_market": ("The night market", [
         (0.3, "SFX", "Market chatter. Sizzling woks. Firecrackers far away."),
@@ -1574,6 +2256,21 @@ VOICE = {
         (17.6, "DOG", "Ninjas. Carrying a very large mirror."),
         (20.8, "HONG", "After them!"),
         (23.0, "MEI", "Sorry! Sorry! Excuse us! Agents coming through!"),
+    ]),
+    "rooftops": ("The rooftops", [
+        (0.3, "SFX", "Running feet on tiles. Wind. Lanterns swinging."),
+        (1.0, "WEASEL", "Faster! The turkey's still behind us!"),
+        (5.0, "NARRATOR", "Over the rooftops of the old city."),
+        (8.4, "MEI", "Jump the alleys! It's fun!"),
+        (12.4, "DOG", "*(skidding to a stop)* I don't do gaps."),
+        (14.6, "HONG", "Hold still, turkey."),
+        (15.6, "SFX", "Big wing flaps. Dog yelps."),
+        (16.4, "DOG", "*(dangling)* I said I don't do gaps!"),
+        (19.8, "WEASEL", "Firecrackers! Throw them!"),
+        (20.6, "SFX", "Firecrackers bang across the roof."),
+        (23.4, "MEI", "Missed me! Missed me!"),
+        (26.0, "WEASEL", "To the forest! Jump!"),
+        (29.2, "DOG", "*(far off)* Of course. The forest."),
     ]),
     "bamboo": ("The bamboo forest", [
         (0.3, "SFX", "Running feet. Bamboo knocking."),
@@ -1597,6 +2294,23 @@ VOICE = {
         (5.0, "HONG", "Nine hundred and ninety-nine."),
         (9.0, "MEI", "Only nine hundred and ninety-eight to go!"),
         (13.0, "DOG", "*(flatly)* I hate this mountain."),
+    ]),
+    "ambush": ("The temple gate", [
+        (0.4, "SFX", "Wind. Crickets. Feet on stone."),
+        (1.0, "NARRATOR", "At the top of the stairs, the temple gate."),
+        (3.4, "DOG", "*(puffing)* Finally. Nobody up here."),
+        (6.4, "SFX", "Four whooshes. Four ninjas land."),
+        (7.6, "WEASEL", "Halt! Madame Jin is not receiving visitors!"),
+        (10.4, "SFX", "Staff strikes. Thwack, thwack!"),
+        (12.6, "HONG", "We will leave a card."),
+        (14.2, "MEI", "Firecracker launcher. Emergency!"),
+        (15.8, "SFX", "Bang!"),
+        (17.6, "WEASEL", "*(charging)* I'll get the turkey!"),
+        (20.6, "SFX", "Whoosh. Thwack!"),
+        (21.0, "DOG", "Crane kick!"),
+        (23.0, "HONG", "Lesson one. Learned."),
+        (25.8, "DOG", "Did everyone see that? Crane kick!"),
+        (28.8, "MEI", "*(whisper)* We saw. The whole mountain saw."),
     ]),
     "temple": ("The temple", [
         (0.4, "SFX", "Wind. Hammering. Lanterns creaking."),
@@ -1626,6 +2340,7 @@ VOICE = {
         (6.6, "RABBIT", "*(gasp)* The moon! It's gone out!"),
         (8.6, "SFX", "Lanterns going dark, one by one. Gasps."),
         (11.4, "NARRATOR", "For the first time in a thousand years, the Lantern Festival went dark."),
+        (16.4, "RABBIT", "Who turned off the moon?"),
     ]),
     "kite": ("The dragon kite", [
         (0.3, "SFX", "Wind. Paper wings flapping. Gears."),
@@ -1647,6 +2362,21 @@ VOICE = {
         (7.0, "HONG", "You see? Patience."),
         (10.0, "MEI", "And gadgets."),
         (12.6, "DOG", "And dumplings. Lots of dumplings."),
+        (16.2, "NARRATOR", "And far below, a pheasant was having a very wet night."),
+    ]),
+    "capture": ("The riverbank", [
+        (0.4, "SFX", "Water lapping. Bubbles. Crickets."),
+        (1.0, "NARRATOR", "Meanwhile, at the bottom of the river..."),
+        (3.6, "JIN", "*(spluttering)* Nobody saw that. Nobody."),
+        (7.0, "WEASEL", "Madame, I think a fish is in my trousers."),
+        (10.6, "JIN", "Regroup! Tomorrow we steal a new moon..."),
+        (13.0, "BAO", "Hungry?"),
+        (14.4, "JIN", "*(small voice)* Grandma Bao."),
+        (16.4, "SFX", "Whoosh. A giant steamer comes down. Boom."),
+        (19.6, "DOG", "Grandma Bao! You got them!"),
+        (22.0, "BAO", "Forty years of dumplings. Nothing escapes my steamer."),
+        (26.2, "HONG", "Lesson four. Never upset the cook."),
+        (28.4, "SFX", "Muffled banging from inside the steamer."),
     ]),
     "medals": ("The market, medals", [
         (0.4, "SFX", "Crowd cheering. Firecrackers."),
@@ -1655,11 +2385,14 @@ VOICE = {
         (12.8, "MEI", "Can I hack it? Kidding. Mostly."),
         (18.4, "DOG", "Just doing my job, ma'am."),
         (21.2, "JIN", "*(muttering)* I'd have got away with it, without that panda."),
+        (24.6, "BAO", "You three? You get dishes."),
     ]),
     "stinger": ("Stinger", [
         (0.5, "BAO", "Fold, pinch, twist. Again."),
         (4.0, "JIN", "I am a criminal mastermind."),
         (7.4, "BAO", "Now you are a dumpling mastermind. Fold!"),
+        (11.0, "WEASEL", "How many more, Grandma?"),
+        (13.2, "BAO", "Ten thousand. The festival is hungry."),
     ]),
     "credits": ("Credits", [(0.3, "SFX", "The spy theme, full blast, with fireworks.")]),
 }
@@ -1697,6 +2430,23 @@ SOUND = [   # (shot, seconds into shot, effect, volume 0-1, length in seconds or
     ("medals", 0.0, "crowd", 0.3, 24), ("medals", 0.4, "cheer", 0.5, 3), ("medals", 0.8, "firecrackers", 0.4, 3),
     ("medals", 6.8, "chime", 0.5, None), ("medals", 12.3, "chime", 0.5, None), ("medals", 17.8, "chime", 0.5, None),
     ("medals", 20.0, "cheer", 0.7, 3),
-    ("stinger", 0.0, "sizzle", 0.2, 12), ("stinger", 10.0, "gong", 0.4, None),
-    ("credits", 0.0, "fireworks", 0.4, 24),
+    ("stinger", 0.0, "sizzle", 0.2, 18), ("stinger", 16.6, "gong", 0.4, None),
+    ("credits", 0.0, "fireworks", 0.4, 30),
+    ("training", 0.0, "wind", 0.25, 32), ("training", 0.0, "birds", 0.15, 32), ("training", 0.4, "gong", 0.25, None),
+    ("training", 11.3, "thud", 0.6, None), ("training", 14.4, "propeller", 0.3, 7), ("training", 17.4, "whoosh", 0.4, 3),
+    ("training", 24.4, "hit", 0.7, None), ("training", 24.5, "whoosh", 0.5, None), ("training", 29.4, "beeps", 0.35, None),
+    ("workshop", 0.0, "hum", 0.12, 30), ("workshop", 0.3, "sparkle", 0.25, 2), ("workshop", 9.8, "rocket", 0.5, 0.6),
+    ("workshop", 10.4, "firecrackers", 0.6, 1.5), ("workshop", 15.4, "propeller", 0.25, 2.5), ("workshop", 21.0, "door", 0.5, None),
+    ("workshop", 21.2, "sizzle", 0.15, 8),
+    ("rooftops", 0.0, "steps", 0.5, 32), ("rooftops", 0.0, "wind", 0.2, 32), ("rooftops", 12.2, "skid", 0.5, None),
+    ("rooftops", 15.4, "flap", 0.5, 2.4), ("rooftops", 20.6, "firecrackers", 0.6, 2.2), ("rooftops", 26.8, "whoosh", 0.5, None),
+    ("rooftops", 29.6, "crash", 0.4, None),
+    ("ambush", 0.0, "wind", 0.2, 32), ("ambush", 0.0, "crickets", 0.2, 32), ("ambush", 0.0, "steps", 0.4, 6),
+    ("ambush", 6.4, "whoosh", 0.5, None), ("ambush", 6.7, "whoosh", 0.5, None), ("ambush", 7.0, "whoosh", 0.5, None), ("ambush", 7.3, "whoosh", 0.5, None),
+    ("ambush", 10.6, "hit", 0.7, None), ("ambush", 11.8, "hit", 0.7, None), ("ambush", 15.0, "rocket", 0.5, 0.8),
+    ("ambush", 15.8, "boom", 0.5, None), ("ambush", 20.2, "whoosh", 0.6, None), ("ambush", 20.6, "hit", 0.8, None),
+    ("capture", 0.0, "splash", 0.3, 12), ("capture", 0.0, "crickets", 0.25, 30), ("capture", 0.6, "splash", 0.5, 1.5),
+    ("capture", 16.4, "whoosh", 0.6, None), ("capture", 17.2, "boom", 0.7, None), ("capture", 19.6, "steps", 0.4, 3),
+    ("capture", 28.4, "bonk", 0.5, None), ("capture", 29.0, "bonk", 0.5, None),
+    ("eclipse", 16.0, "crowd_panic", 0.25, 4), ("moon", 16.0, "splash", 0.3, 2), ("medals", 24.4, "crowd", 0.2, 3.6),
 ]

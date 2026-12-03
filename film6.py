@@ -1,5 +1,5 @@
 """
-SECRET AGENT TURKEY 6: ENTER THE DRAGON KITE - a 6-minute sequel, for Blender 4.5+.
+SECRET AGENT TURKEY 6: ENTER THE DRAGON KITE - a 9-minute sequel, for Blender 4.5+.
 
 REQUIRES, in the same folder: ice_kit.py, film6_shots.py, film2.py, film.py,
 film_scenes.py, chase_scene.py and turkey_model.py.
@@ -45,26 +45,34 @@ for _name in ("film6_shots",):
         if error.name != _name:
             raise
 
+import models_lib                   # noqa: E402  real modelled characters (see models_lib_MAP.md)
+models_lib.install(K, *ACTS)
+
 # SHOTS-TABLE-START
 SHOTS = [  # (name, film seconds, builder, story window or None)
     ("cold_open", 24, "film6_shots", None),
     ("title", 6, "film6_shots", None),
     ("great_wall", 26, "film6_shots", None),
+    ("training", 32, "film6_shots", None),
     ("dumpling", 22, "film6_shots", None),
+    ("workshop", 30, "film6_shots", None),
     ("night_market", 30, "film6_shots", None),
+    ("rooftops", 32, "film6_shots", None),
     ("bamboo", 24, "film6_shots", None),
     ("river", 26, "film6_shots", None),
     ("ascent", 16, "film6_shots", None),
+    ("ambush", 32, "film6_shots", None),
     ("temple", 32, "film6_shots", None),
     ("showdown", 32, "film6_shots", None),
-    ("eclipse", 16, "film6_shots", None),
+    ("eclipse", 20, "film6_shots", None),
     ("kite", 30, "film6_shots", None),
-    ("moon", 16, "film6_shots", None),
-    ("medals", 24, "film6_shots", None),
-    ("stinger", 12, "film6_shots", None),
-    ("credits", 24, "film6_shots", None),
+    ("moon", 20, "film6_shots", None),
+    ("capture", 30, "film6_shots", None),
+    ("medals", 28, "film6_shots", None),
+    ("stinger", 18, "film6_shots", None),
+    ("credits", 30, "film6_shots", None),
 ]
-assert sum(s[1] for s in SHOTS) == 360, "the film must add up to 6 minutes"
+assert sum(s[1] for s in SHOTS) == 540, "the film must add up to 9 minutes"
 # SHOTS-TABLE-END
 
 

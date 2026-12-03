@@ -1,5 +1,5 @@
 """
-SECRET AGENT TURKEY 5: THE PAELLA PROTOCOL - a 6-minute sequel, for Blender 4.5+.
+SECRET AGENT TURKEY 5: THE PAELLA PROTOCOL - a 9-minute sequel, for Blender 4.5+.
 
 REQUIRES, in the same folder: ice_kit.py, film5_shots.py, film2.py, film.py,
 film_scenes.py, chase_scene.py and turkey_model.py.
@@ -46,26 +46,34 @@ for _name in ("film5_shots",):
         if error.name != _name:
             raise
 
+import models_lib                   # noqa: E402  real modelled characters (see models_lib_MAP.md)
+models_lib.install(K, *ACTS)
+
 # SHOTS-TABLE-START
 SHOTS = [  # (name, film seconds, builder, story window or None)
     ("cold_open", 24, "film5_shots", None),
     ("title", 6, "film5_shots", None),
     ("tapas", 26, "film5_shots", None),
     ("briefing", 18, "film5_shots", None),
+    ("stakeout", 36, "film5_shots", None),
+    ("market", 36, "film5_shots", None),
     ("fiesta", 28, "film5_shots", None),
     ("heist", 28, "film5_shots", None),
     ("bull_run", 26, "film5_shots", None),
     ("road", 16, "film5_shots", None),
+    ("roadblock", 36, "film5_shots", None),
     ("windmills", 18, "film5_shots", None),
+    ("picnic", 36, "film5_shots", None),
     ("hideout", 30, "film5_shots", None),
     ("ambush", 26, "film5_shots", None),
+    ("pursuit", 36, "film5_shots", None),
     ("balloon", 30, "film5_shots", None),
     ("return", 20, "film5_shots", None),
     ("medals", 24, "film5_shots", None),
     ("stinger", 16, "film5_shots", None),
     ("credits", 24, "film5_shots", None),
 ]
-assert sum(s[1] for s in SHOTS) == 360, "the film must add up to 6 minutes"
+assert sum(s[1] for s in SHOTS) == 540, "the film must add up to 9 minutes"
 # SHOTS-TABLE-END
 
 
